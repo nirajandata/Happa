@@ -43,5 +43,30 @@ void test_vector() {
     auto added = u + 1.0;
     assert(added[0] == 3.0 && added[1] == 4.0);
 
+    Vector<double> expression_result = u * 2.0 + v;
+    assert(expression_result[0] == 8.0);
+    assert(expression_result[1] == 11.0);
+
+    Vector<double> reverse_result = 2.0 * u - v;
+    assert(reverse_result[0] == 0.0);
+    assert(reverse_result[1] == 1.0);
+
+    expression_result = u * 2.0;
+    expression_result = expression_result + v * 2.0;
+    assert(expression_result[0] == 12.0);
+    assert(expression_result[1] == 16.0);
+
+    auto temporary_expression = Vector<double>{1.0, 2.0} * 2.0 + Vector<double>{3.0, 4.0};
+    Vector<double> temporary_result = temporary_expression;
+    assert(temporary_result[0] == 5.0);
+    assert(temporary_result[1] == 8.0);
+
+    auto placeholder = param_1 * param_2 + param_3;
+    assert(placeholder.evaluate(2, 3, 4) == 10);
+
+    int chain_value = 150;
+    assert(static_cast<bool>(chain(100) <= chain_value <= 200));
+    assert(static_cast<bool>(100_chain <= chain_value <= 200));
+
     std::println("All vector tests passed.");
 }

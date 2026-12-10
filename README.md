@@ -42,3 +42,20 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Tiled multiplication improves cache locality (~25% faster)
 - Strassen outperforms both for larger matrices
 - For small sizes (≤128), overhead reduces Strassen’s benefit
+
+### Vector benchmarks
+
+Build the optimized x86 vector benchmarks with GCC:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target happa_vector_bench
+./build/happa_vector_bench --benchmark_filter='BM_Vector(Expression|FusedLoop|TwoPass)'
+```
+
+The expression benchmark is compared with a fused loop and a two-pass implementation. To collect hardware counters on Linux:
+
+```sh
+perf stat -e cycles,instructions,branches,branch-misses,cache-misses \
+  ./build/happa_vector_bench --benchmark_filter='BM_VectorExpression/262144$'
+```

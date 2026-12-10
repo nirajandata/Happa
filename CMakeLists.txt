@@ -55,3 +55,7 @@ target_link_libraries(happa_vector_bench PRIVATE
         benchmark::benchmark
         benchmark::benchmark_main
 )
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(happa_vector_bench PRIVATE -O3 -march=native)
+endif()
