@@ -42,6 +42,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Tiled multiplication improves cache locality (~25% faster)
 - Strassen outperforms both for larger matrices
 - For small sizes (≤128), overhead reduces Strassen’s benefit
+- Dense factorizations include Householder QR (`A = Q * R`) and Cholesky (`A = L * L.transpose()` for symmetric positive-definite matrices).
 
 ### Vector benchmarks
 

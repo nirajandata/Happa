@@ -8,6 +8,10 @@
 #include <algorithm>
 #include <stdexcept>
 #include <bit>
+#include <cmath>
+#include <concepts>
+#include <limits>
+#include <utility>
 
 namespace happa {
     template<typename T>
@@ -304,6 +308,104 @@ namespace happa {
                 for (size_t j = 0; j < other.cols; ++j) result(i, j) = C_pad(i, j);
 
             return result;
+        }
+
+        [[nodiscard]] constexpr std::pair<Matrix, Matrix> qr() const
+            requires std::floating_point<T>
+        {
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("QR decomposition requires finite values");
+            }
+
+            Matrix orthogonal = Matrix::identity(rows);
+            Matrix upper = *this;
+            const size_t steps = std::min(rows, cols);
+
+            for (size_t k = 0; k < steps; ++k) {
+                T norm{};
+                for (size_t i = k; i < rows; ++i)
+                    norm = std::hypot(norm, upper(i, k));
+                if (norm == T{0}) continue;
+
+                const T diagonal = upper(k, k);
+                std::vector<T> reflector(rows - k);
+                for (size_t i = k; i < rows; ++i)
+                    reflector[i - k] = upper(i, k) / norm;
+                reflector[0] += std::copysign(T{1}, diagonal);
+
+                T squared_norm{};
+                for (const auto value : reflector)
+                    squared_norm += value * value;
+                if (squared_norm == T{0}) continue;
+
+                const T factor = T{2} / squared_norm;
+                for (size_t j = k; j < cols; ++j) {
+                    T projection{};
+                    for (size_t i = k; i < rows; ++i)
+                        projection += reflector[i - k] * upper(i, j);
+                    projection *= factor;
+                    for (size_t i = k; i < rows; ++i)
+                        upper(i, j) -= projection * reflector[i - k];
+                }
+
+                for (size_t i = 0; i < rows; ++i) {
+                    T projection{};
+                    for (size_t j = k; j < rows; ++j)
+                        projection += orthogonal(i, j) * reflector[j - k];
+                    projection *= factor;
+                    for (size_t j = k; j < rows; ++j)
+                        orthogonal(i, j) -= projection * reflector[j - k];
+                }
+
+                upper(k, k) = -std::copysign(norm, diagonal);
+                for (size_t i = k + 1; i < rows; ++i)
+                    upper(i, k) = T{0};
+            }
+
+            return {std::move(orthogonal), std::move(upper)};
+        }
+
+        [[nodiscard]] constexpr Matrix cholesky() const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Cholesky decomposition requires a square matrix");
+
+            T scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Cholesky decomposition requires finite values");
+                scale = std::max(scale, std::abs(value));
+            }
+
+            const T tolerance = std::numeric_limits<T>::epsilon()
+                             * scale * static_cast<T>(std::max(size_t{1}, rows)) * T{16};
+            for (size_t i = 0; i < rows; ++i) {
+                for (size_t j = i + 1; j < cols; ++j) {
+                    if (std::abs((*this)(i, j) - (*this)(j, i)) > tolerance)
+                        throw std::invalid_argument("Cholesky decomposition requires a symmetric matrix");
+                }
+            }
+
+            Matrix lower(rows, cols);
+            for (size_t i = 0; i < rows; ++i) {
+                for (size_t j = 0; j <= i; ++j) {
+                    T value = (*this)(i, j);
+                    for (size_t k = 0; k < j; ++k)
+                        value -= lower(i, k) * lower(j, k);
+
+                    if (i == j) {
+                        if (value <= tolerance)
+                            throw std::runtime_error("Matrix is not positive definite");
+                        lower(i, j) = std::sqrt(value);
+                    } else {
+                        lower(i, j) = value / lower(j, j);
+                    }
+                }
+            }
+
+            return lower;
         }
 
         [[nodiscard]] constexpr Matrix solve(const Matrix &B) const {

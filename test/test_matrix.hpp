@@ -39,7 +39,72 @@ namespace happa::test {
         auto X = A.solve(B);
         assert(is_near(X(0, 0), 1.0));
         assert(is_near(X(1, 0), 3.0));
+        auto residual = A * X;
+        assert(is_near(residual(0, 0), B(0, 0)));
+        assert(is_near(residual(1, 0), B(1, 0)));
         std::println("[PASS] solve(AX=B) correct.");
+
+        Matrix<double> qr_input = {{12, -51, 4}, {6, 167, -68}, {-4, 24, -41}};
+        auto [Q, R] = qr_input.qr();
+        assert(Q.rows == qr_input.rows && Q.cols == qr_input.rows);
+        assert(R.rows == qr_input.rows && R.cols == qr_input.cols);
+        auto reconstructed = Q * R;
+        auto orthogonality = Q.transpose() * Q;
+        auto identity = Matrix<double>::identity(Q.rows);
+        for (size_t i = 0; i < qr_input.data.size(); ++i)
+            assert(is_near(reconstructed.data[i], qr_input.data[i]));
+        for (size_t i = 0; i < identity.data.size(); ++i)
+            assert(is_near(orthogonality.data[i], identity.data[i]));
+
+        Matrix<double> tall = {{1, 1}, {1, 0}, {1, 2}, {1, 3}};
+        auto [tall_q, tall_r] = tall.qr();
+        auto tall_reconstructed = tall_q * tall_r;
+        auto tall_orthogonality = tall_q.transpose() * tall_q;
+        auto tall_identity = Matrix<double>::identity(tall.rows);
+        for (size_t i = 0; i < tall.data.size(); ++i)
+            assert(is_near(tall_reconstructed.data[i], tall.data[i]));
+        for (size_t i = 0; i < tall_identity.data.size(); ++i)
+            assert(is_near(tall_orthogonality.data[i], tall_identity.data[i]));
+
+        Matrix<double> wide = {{1, 2, 3, 4}, {5, 6, 7, 8}};
+        auto [wide_q, wide_r] = wide.qr();
+        auto wide_reconstructed = wide_q * wide_r;
+        for (size_t i = 0; i < wide.data.size(); ++i)
+            assert(is_near(wide_reconstructed.data[i], wide.data[i]));
+        std::println("[PASS] Householder QR reconstruction and orthogonality correct.");
+
+        Matrix<double> positive_definite = {
+            {4, 12, -16},
+            {12, 37, -43},
+            {-16, -43, 98}
+        };
+        auto lower = positive_definite.cholesky();
+        auto cholesky_reconstruction = lower * lower.transpose();
+        for (size_t i = 0; i < positive_definite.data.size(); ++i)
+            assert(is_near(cholesky_reconstruction.data[i], positive_definite.data[i]));
+        for (size_t i = 0; i < lower.rows; ++i)
+            for (size_t j = i + 1; j < lower.cols; ++j)
+                assert(lower(i, j) == 0.0);
+        std::println("[PASS] Cholesky reconstruction correct.");
+
+        bool rejected_non_positive_definite = false;
+        try {
+            Matrix<double> indefinite = {{1, 2}, {2, 1}};
+            static_cast<void>(indefinite.cholesky());
+        } catch (const std::runtime_error&) {
+            rejected_non_positive_definite = true;
+        }
+        assert(rejected_non_positive_definite);
+        std::println("[PASS] Cholesky rejects non-positive-definite matrices.");
+
+        bool rejected_non_symmetric = false;
+        try {
+            Matrix<double> non_symmetric = {{1, 0.2}, {0, 1}};
+            static_cast<void>(non_symmetric.cholesky());
+        } catch (const std::invalid_argument&) {
+            rejected_non_symmetric = true;
+        }
+        assert(rejected_non_symmetric);
 
         Matrix<double> M1 = {{1, 2}, {3, 4}};
         Matrix<double> M2 = {{5, 6}, {7, 8}};
