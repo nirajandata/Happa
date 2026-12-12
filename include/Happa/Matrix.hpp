@@ -408,6 +408,80 @@ namespace happa {
             return lower;
         }
 
+        [[nodiscard]] constexpr Matrix solve_cholesky(const Matrix &B) const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Matrix must be square to solve");
+            if (rows != B.rows)
+                throw std::invalid_argument("Dimension mismatch with B");
+            for (const auto value : B.data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Right-hand side must contain finite values");
+            }
+
+            const Matrix lower = cholesky();
+            Matrix solution(rows, B.cols);
+
+            for (size_t j = 0; j < B.cols; ++j) {
+                for (size_t i = 0; i < rows; ++i) {
+                    T value = B(i, j);
+                    for (size_t k = 0; k < i; ++k)
+                        value -= lower(i, k) * solution(k, j);
+                    solution(i, j) = value / lower(i, i);
+                }
+            }
+
+            for (size_t j = 0; j < B.cols; ++j) {
+                for (size_t i = rows; i-- > 0;) {
+                    T value = solution(i, j);
+                    for (size_t k = i + 1; k < rows; ++k)
+                        value -= lower(k, i) * solution(k, j);
+                    solution(i, j) = value / lower(i, i);
+                }
+            }
+
+            return solution;
+        }
+
+        [[nodiscard]] constexpr Matrix least_squares(const Matrix &B) const
+            requires std::floating_point<T>
+        {
+            if (rows < cols)
+                throw std::invalid_argument("Least-squares requires at least as many rows as columns");
+            if (rows != B.rows)
+                throw std::invalid_argument("Dimension mismatch with B");
+            for (const auto value : B.data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Right-hand side must contain finite values");
+            }
+
+            auto [orthogonal, upper] = qr();
+            T scale{};
+            for (size_t i = 0; i < cols; ++i)
+                scale = std::max(scale, std::abs(upper(i, i)));
+            const T tolerance = std::numeric_limits<T>::epsilon()
+                             * scale * static_cast<T>(std::max(size_t{1}, rows)) * T{16};
+
+            Matrix transformed = orthogonal.transpose() * B;
+            Matrix solution(cols, B.cols);
+            for (size_t i = 0; i < cols; ++i) {
+                if (std::abs(upper(i, i)) <= tolerance)
+                    throw std::runtime_error("Least-squares matrix is rank deficient");
+            }
+
+            for (size_t j = 0; j < B.cols; ++j) {
+                for (size_t i = cols; i-- > 0;) {
+                    T value = transformed(i, j);
+                    for (size_t k = i + 1; k < cols; ++k)
+                        value -= upper(i, k) * solution(k, j);
+                    solution(i, j) = value / upper(i, i);
+                }
+            }
+
+            return solution;
+        }
+
         [[nodiscard]] constexpr Matrix solve(const Matrix &B) const {
             if (rows != cols) throw std::invalid_argument("Matrix must be square to solve");
             if (rows != B.rows) throw std::invalid_argument("Dimension mismatch with B");

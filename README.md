@@ -43,6 +43,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Strassen outperforms both for larger matrices
 - For small sizes (≤128), overhead reduces Strassen’s benefit
 - Dense factorizations include Householder QR (`A = Q * R`) and Cholesky (`A = L * L.transpose()` for symmetric positive-definite matrices).
+- `solve_cholesky(B)` handles SPD systems; `least_squares(B)` uses QR for overdetermined systems and rejects rank-deficient inputs.
 
 ### Vector benchmarks
 
