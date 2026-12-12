@@ -12,6 +12,8 @@
 #include <concepts>
 #include <limits>
 #include <utility>
+#include <tuple>
+#include <numeric>
 
 namespace happa {
     template<typename T>
@@ -406,6 +408,224 @@ namespace happa {
             }
 
             return lower;
+        }
+
+        [[nodiscard]] constexpr std::pair<std::vector<T>, Matrix> symmetric_eigen() const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Eigen decomposition requires a square matrix");
+
+            T scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Eigen decomposition requires finite values");
+                scale = std::max(scale, std::abs(value));
+            }
+
+            const T tolerance = std::numeric_limits<T>::epsilon()
+                             * scale * static_cast<T>(std::max(size_t{1}, rows)) * T{8};
+            Matrix diagonalized(rows, cols);
+            if (scale > T{0}) {
+                for (size_t i = 0; i < data.size(); ++i)
+                    diagonalized.data[i] = data[i] / scale;
+            }
+            for (size_t i = 0; i < rows; ++i) {
+                for (size_t j = i + 1; j < cols; ++j) {
+                    if (std::abs((*this)(i, j) - (*this)(j, i)) > tolerance)
+                        throw std::invalid_argument("Eigen decomposition requires a symmetric matrix");
+                }
+            }
+
+            Matrix eigenvectors = Matrix::identity(rows);
+            const T normalized_tolerance = std::numeric_limits<T>::epsilon()
+                                         * static_cast<T>(std::max(size_t{1}, rows)) * T{8};
+            const size_t max_sweeps = std::max(size_t{30}, rows * size_t{5});
+            bool converged = rows < 2;
+            for (size_t sweep = 0; sweep < max_sweeps && !converged; ++sweep) {
+                converged = true;
+                for (size_t p = 0; p < rows; ++p) {
+                    for (size_t q = p + 1; q < rows; ++q) {
+                        const T off_diagonal = diagonalized(p, q);
+                        if (std::abs(off_diagonal) <= normalized_tolerance) continue;
+                        converged = false;
+
+                        const T tau = (diagonalized(q, q) - diagonalized(p, p))
+                                    / (T{2} * off_diagonal);
+                        const T tangent = std::copysign(T{1}, tau)
+                                        / (std::abs(tau) + std::hypot(T{1}, tau));
+                        const T cosine = T{1} / std::hypot(T{1}, tangent);
+                        const T sine = tangent * cosine;
+                        const T pp = diagonalized(p, p);
+                        const T qq = diagonalized(q, q);
+
+                        for (size_t k = 0; k < rows; ++k) {
+                            if (k == p || k == q) continue;
+                            const T kp = diagonalized(k, p);
+                            const T kq = diagonalized(k, q);
+                            diagonalized(k, p) = cosine * kp - sine * kq;
+                            diagonalized(p, k) = diagonalized(k, p);
+                            diagonalized(k, q) = sine * kp + cosine * kq;
+                            diagonalized(q, k) = diagonalized(k, q);
+                        }
+
+                        diagonalized(p, p) = pp - tangent * off_diagonal;
+                        diagonalized(q, q) = qq + tangent * off_diagonal;
+                        diagonalized(p, q) = T{0};
+                        diagonalized(q, p) = T{0};
+
+                        for (size_t k = 0; k < rows; ++k) {
+                            const T kp = eigenvectors(k, p);
+                            const T kq = eigenvectors(k, q);
+                            eigenvectors(k, p) = cosine * kp - sine * kq;
+                            eigenvectors(k, q) = sine * kp + cosine * kq;
+                        }
+                    }
+                }
+            }
+            if (!converged)
+                throw std::runtime_error("Symmetric eigen decomposition did not converge");
+
+            std::vector<size_t> order(rows);
+            std::iota(order.begin(), order.end(), 0);
+            std::ranges::sort(order, [&](size_t lhs, size_t rhs) {
+                return diagonalized(lhs, lhs) > diagonalized(rhs, rhs);
+            });
+
+            std::vector<T> eigenvalues(rows);
+            Matrix sorted_vectors(rows, rows);
+            for (size_t j = 0; j < rows; ++j) {
+                eigenvalues[j] = diagonalized(order[j], order[j]) * scale;
+                for (size_t i = 0; i < rows; ++i)
+                    sorted_vectors(i, j) = eigenvectors(i, order[j]);
+            }
+            return {std::move(eigenvalues), std::move(sorted_vectors)};
+        }
+
+        [[nodiscard]] constexpr std::tuple<Matrix, std::vector<T>, Matrix> svd() const
+            requires std::floating_point<T>
+        {
+            if (rows < cols) {
+                auto [transposed_u, singular_values, transposed_vt] = transpose().svd();
+                return {
+                    transposed_vt.transpose(),
+                    std::move(singular_values),
+                    transposed_u.transpose()
+                };
+            }
+
+            T input_scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("SVD requires finite values");
+                input_scale = std::max(input_scale, std::abs(value));
+            }
+
+            Matrix work(rows, cols);
+            if (input_scale > T{0}) {
+                for (size_t i = 0; i < data.size(); ++i)
+                    work.data[i] = data[i] / input_scale;
+            }
+            Matrix right_vectors = Matrix::identity(cols);
+            const T tolerance = std::numeric_limits<T>::epsilon()
+                              * static_cast<T>(std::max(rows, cols)) * T{8};
+            const size_t max_sweeps = std::max(size_t{30}, cols * size_t{5});
+            bool converged = cols < 2;
+
+            for (size_t sweep = 0; sweep < max_sweeps && !converged; ++sweep) {
+                converged = true;
+                for (size_t p = 0; p < cols; ++p) {
+                    for (size_t q = p + 1; q < cols; ++q) {
+                        T alpha{}, beta{}, gamma{};
+                        for (size_t i = 0; i < rows; ++i) {
+                            alpha += work(i, p) * work(i, p);
+                            beta += work(i, q) * work(i, q);
+                            gamma += work(i, p) * work(i, q);
+                        }
+
+                        const T threshold = tolerance * std::sqrt(alpha) * std::sqrt(beta);
+                        if (std::abs(gamma) <= threshold) continue;
+                        converged = false;
+
+                        const T tau = (beta - alpha) / (T{2} * gamma);
+                        const T tangent = std::copysign(T{1}, tau)
+                                        / (std::abs(tau) + std::hypot(T{1}, tau));
+                        const T cosine = T{1} / std::hypot(T{1}, tangent);
+                        const T sine = tangent * cosine;
+                        for (size_t i = 0; i < rows; ++i) {
+                            const T left = work(i, p);
+                            const T right = work(i, q);
+                            work(i, p) = cosine * left - sine * right;
+                            work(i, q) = sine * left + cosine * right;
+                        }
+                        for (size_t i = 0; i < cols; ++i) {
+                            const T left = right_vectors(i, p);
+                            const T right = right_vectors(i, q);
+                            right_vectors(i, p) = cosine * left - sine * right;
+                            right_vectors(i, q) = sine * left + cosine * right;
+                        }
+                    }
+                }
+            }
+            if (!converged)
+                throw std::runtime_error("SVD did not converge");
+
+            std::vector<T> unsorted_values(cols);
+            for (size_t j = 0; j < cols; ++j) {
+                T norm{};
+                for (size_t i = 0; i < rows; ++i)
+                    norm = std::hypot(norm, work(i, j));
+                unsorted_values[j] = norm;
+            }
+            std::vector<size_t> order(cols);
+            std::iota(order.begin(), order.end(), 0);
+            std::ranges::sort(order, [&](size_t lhs, size_t rhs) {
+                return unsorted_values[lhs] > unsorted_values[rhs];
+            });
+
+            Matrix left_vectors(rows, cols);
+            Matrix transposed_right_vectors(cols, cols);
+            std::vector<T> singular_values(cols);
+            for (size_t j = 0; j < cols; ++j) {
+                const size_t source = order[j];
+                const T normalized_singular_value = unsorted_values[source];
+                singular_values[j] = normalized_singular_value * input_scale;
+                if (normalized_singular_value > T{0}) {
+                    for (size_t i = 0; i < rows; ++i)
+                        left_vectors(i, j) = work(i, source) / normalized_singular_value;
+                } else {
+                    bool found_basis_vector = false;
+                    for (size_t candidate = 0; candidate < rows && !found_basis_vector; ++candidate) {
+                        std::vector<T> basis(rows, T{0});
+                        basis[candidate] = T{1};
+                        for (size_t previous = 0; previous < j; ++previous) {
+                            T projection{};
+                            for (size_t i = 0; i < rows; ++i)
+                                projection += basis[i] * left_vectors(i, previous);
+                            for (size_t i = 0; i < rows; ++i)
+                                basis[i] -= projection * left_vectors(i, previous);
+                        }
+
+                        T norm{};
+                        for (const auto value : basis)
+                            norm = std::hypot(norm, value);
+                        if (norm > tolerance) {
+                            for (size_t i = 0; i < rows; ++i)
+                                left_vectors(i, j) = basis[i] / norm;
+                            found_basis_vector = true;
+                        }
+                    }
+                    if (!found_basis_vector)
+                        throw std::runtime_error("SVD could not construct an orthonormal basis");
+                }
+                for (size_t i = 0; i < cols; ++i)
+                    transposed_right_vectors(j, i) = right_vectors(i, source);
+            }
+            return {
+                std::move(left_vectors),
+                std::move(singular_values),
+                std::move(transposed_right_vectors)
+            };
         }
 
         [[nodiscard]] constexpr Matrix solve_cholesky(const Matrix &B) const

@@ -44,6 +44,18 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - For small sizes (≤128), overhead reduces Strassen’s benefit
 - Dense factorizations include Householder QR (`A = Q * R`) and Cholesky (`A = L * L.transpose()` for symmetric positive-definite matrices).
 - `solve_cholesky(B)` handles SPD systems; `least_squares(B)` uses QR for overdetermined systems and rejects rank-deficient inputs.
+- Symmetric matrices support Jacobi eigenvalue/eigenvector decomposition; dense matrices support economy SVD with descending singular values.
+- `SparseMatrix<T>` stores CSR data, supports sparse-vector and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
+
+```cpp
+auto [eigenvalues, eigenvectors] = A.symmetric_eigen();
+auto [U, singular_values, Vt] = A.svd();
+
+happa::SparseMatrix<double> sparse(A);
+auto result = sparse.solve_conjugate_gradient(rhs);
+```
+
+The eigen and SVD methods require floating-point matrix elements. Sparse conjugate gradient requires a symmetric positive-definite matrix and throws if its iteration limit is reached.
 
 ### Vector benchmarks
 

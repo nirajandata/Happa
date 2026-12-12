@@ -56,6 +56,104 @@ namespace happa::test {
         for (size_t i = 0; i < identity.data.size(); ++i)
             assert(is_near(orthogonality.data[i], identity.data[i]));
 
+        Matrix<double> symmetric = {{4, 1}, {1, 3}};
+        auto [eigenvalues, eigenvectors] = symmetric.symmetric_eigen();
+        Matrix<double> eigenvalue_matrix(2, 2);
+        for (size_t i = 0; i < eigenvalues.size(); ++i)
+            eigenvalue_matrix(i, i) = eigenvalues[i];
+        auto eigen_reconstruction = eigenvectors * eigenvalue_matrix * eigenvectors.transpose();
+        auto eigen_orthogonality = eigenvectors.transpose() * eigenvectors;
+        auto eigen_residual = symmetric * eigenvectors - eigenvectors * eigenvalue_matrix;
+        auto two_dimensional_identity = Matrix<double>::identity(2);
+        for (size_t i = 0; i < symmetric.data.size(); ++i)
+            assert(is_near(eigen_reconstruction.data[i], symmetric.data[i]));
+        for (size_t i = 0; i < eigen_orthogonality.data.size(); ++i)
+            assert(is_near(eigen_orthogonality.data[i], two_dimensional_identity.data[i]));
+        for (const auto value : eigen_residual.data)
+            assert(is_near(value, 0.0));
+        assert(eigenvalues[0] >= eigenvalues[1]);
+
+        Matrix<double> large_symmetric = {{1e200, 0}, {0, 2e200}};
+        auto [large_eigenvalues, large_eigenvectors] = large_symmetric.symmetric_eigen();
+        assert(is_near(large_eigenvalues[0] / 1e200, 2.0));
+        assert(is_near(large_eigenvalues[1] / 1e200, 1.0));
+        auto large_eigen_reconstruction =
+            large_eigenvectors * Matrix<double>{{large_eigenvalues[0], 0},
+                                                 {0, large_eigenvalues[1]}}
+                                * large_eigenvectors.transpose();
+        for (size_t i = 0; i < large_symmetric.data.size(); ++i)
+            assert(is_near(large_eigen_reconstruction.data[i] / 1e200,
+                           large_symmetric.data[i] / 1e200));
+        std::println("[PASS] Symmetric eigenvalues and eigenvectors satisfy residual checks.");
+
+        bool rejected_non_symmetric_eigen_input = false;
+        try {
+            Matrix<double> non_symmetric = {{1, 2}, {0, 1}};
+            static_cast<void>(non_symmetric.symmetric_eigen());
+        } catch (const std::invalid_argument&) {
+            rejected_non_symmetric_eigen_input = true;
+        }
+        assert(rejected_non_symmetric_eigen_input);
+
+        Matrix<double> svd_input = {{1, 2}, {3, 4}, {5, 6}};
+        auto [svd_u, singular_values, svd_vt] = svd_input.svd();
+        Matrix<double> sigma(2, 2);
+        for (size_t i = 0; i < singular_values.size(); ++i)
+            sigma(i, i) = singular_values[i];
+        auto svd_reconstruction = svd_u * sigma * svd_vt;
+        auto svd_u_orthogonality = svd_u.transpose() * svd_u;
+        auto svd_v_orthogonality = svd_vt * svd_vt.transpose();
+        for (size_t i = 0; i < svd_input.data.size(); ++i)
+            assert(is_near(svd_reconstruction.data[i], svd_input.data[i]));
+        for (size_t i = 0; i < sigma.data.size(); ++i) {
+            assert(is_near(svd_u_orthogonality.data[i], two_dimensional_identity.data[i]));
+            assert(is_near(svd_v_orthogonality.data[i], two_dimensional_identity.data[i]));
+        }
+        assert(singular_values[0] >= singular_values[1]);
+
+        Matrix<double> wide_svd_input = {{1, 2, 3}, {4, 5, 6}};
+        auto [wide_u, wide_singular_values, wide_vt] = wide_svd_input.svd();
+        Matrix<double> wide_sigma(2, 2);
+        for (size_t i = 0; i < wide_singular_values.size(); ++i)
+            wide_sigma(i, i) = wide_singular_values[i];
+        auto wide_svd_reconstruction = wide_u * wide_sigma * wide_vt;
+        for (size_t i = 0; i < wide_svd_input.data.size(); ++i)
+            assert(is_near(wide_svd_reconstruction.data[i], wide_svd_input.data[i]));
+
+        Matrix<double> rank_deficient_svd_input = {{1, 2}, {2, 4}, {3, 6}};
+        auto [rank_u, rank_s, rank_vt] = rank_deficient_svd_input.svd();
+        Matrix<double> rank_sigma(2, 2);
+        for (size_t i = 0; i < rank_s.size(); ++i)
+            rank_sigma(i, i) = rank_s[i];
+        auto rank_reconstruction = rank_u * rank_sigma * rank_vt;
+        auto rank_u_orthogonality = rank_u.transpose() * rank_u;
+        for (size_t i = 0; i < rank_deficient_svd_input.data.size(); ++i)
+            assert(is_near(rank_reconstruction.data[i], rank_deficient_svd_input.data[i]));
+        for (size_t i = 0; i < rank_u_orthogonality.data.size(); ++i)
+            assert(is_near(rank_u_orthogonality.data[i], two_dimensional_identity.data[i]));
+
+        Matrix<double> large_svd_input = {{1e200, 0}, {0, 2e200}};
+        auto [large_u, large_singular_values, large_vt] = large_svd_input.svd();
+        Matrix<double> large_sigma(2, 2);
+        for (size_t i = 0; i < large_singular_values.size(); ++i)
+            large_sigma(i, i) = large_singular_values[i];
+        auto large_svd_reconstruction = large_u * large_sigma * large_vt;
+        for (size_t i = 0; i < large_svd_input.data.size(); ++i)
+            assert(is_near(large_svd_reconstruction.data[i] / 1e200,
+                           large_svd_input.data[i] / 1e200));
+
+        Matrix<double> zero_svd_input(2, 3);
+        auto [zero_u, zero_s, zero_vt] = zero_svd_input.svd();
+        auto zero_u_orthogonality = zero_u.transpose() * zero_u;
+        auto zero_v_orthogonality = zero_vt * zero_vt.transpose();
+        for (size_t i = 0; i < zero_s.size(); ++i)
+            assert(zero_s[i] == 0.0);
+        for (size_t i = 0; i < zero_u_orthogonality.data.size(); ++i)
+            assert(is_near(zero_u_orthogonality.data[i], two_dimensional_identity.data[i]));
+        for (size_t i = 0; i < zero_v_orthogonality.data.size(); ++i)
+            assert(is_near(zero_v_orthogonality.data[i], two_dimensional_identity.data[i]));
+        std::println("[PASS] Tall and wide SVD reconstructions correct.");
+
         Matrix<double> tall = {{1, 1}, {1, 0}, {1, 2}, {1, 3}};
         auto [tall_q, tall_r] = tall.qr();
         auto tall_reconstructed = tall_q * tall_r;
