@@ -65,7 +65,7 @@ inline CpuLevel cpu_level() noexcept {
     __cpuid(1, eax, ebx, ecx, edx);
     if ((ecx & (1u << 28)) == 0)
         return CpuLevel::Scalar;
-    __cpuid(7, eax, ebx, ecx, edx);
+    __cpuid_count(7, 0, eax, ebx, ecx, edx);
     if ((ebx & (1u << 16)) != 0)
         return CpuLevel::Avx512;
     if ((ebx & (1u << 5)) != 0)

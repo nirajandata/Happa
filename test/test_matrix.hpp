@@ -108,7 +108,7 @@ namespace happa::test {
         try {
             Matrix<double> non_symmetric = {{1, 2}, {0, 1}};
             static_cast<void>(non_symmetric.symmetric_eigen());
-        } catch (const std::invalid_argument&) {
+        } catch (const happa::HappaError&) {
             rejected_non_symmetric_eigen_input = true;
         }
         assert(rejected_non_symmetric_eigen_input);
@@ -246,7 +246,7 @@ namespace happa::test {
             Matrix<double> rank_deficient = {{1, 2}, {2, 4}, {3, 6}};
             Matrix<double> rank_rhs = {{1}, {2}, {3}};
             static_cast<void>(rank_deficient.least_squares(rank_rhs));
-        } catch (const std::runtime_error&) {
+        } catch (const happa::HappaError&) {
             rejected_rank_deficient = true;
         }
         assert(rejected_rank_deficient);
@@ -309,7 +309,7 @@ namespace happa::test {
         try {
             Matrix<double> indefinite = {{1, 2}, {2, 1}};
             static_cast<void>(indefinite.cholesky());
-        } catch (const std::runtime_error&) {
+        } catch (const happa::HappaError&) {
             rejected_non_positive_definite = true;
         }
         assert(rejected_non_positive_definite);
@@ -319,7 +319,7 @@ namespace happa::test {
         try {
             Matrix<double> non_symmetric = {{1, 0.2}, {0, 1}};
             static_cast<void>(non_symmetric.cholesky());
-        } catch (const std::invalid_argument&) {
+        } catch (const happa::HappaError&) {
             rejected_non_symmetric = true;
         }
         assert(rejected_non_symmetric);
@@ -425,7 +425,7 @@ namespace happa::test {
         try {
             Matrix<double> nonfinite = {{1, 0}, {0, std::numeric_limits<double>::quiet_NaN()}};
             static_cast<void>(nonfinite.qr());
-        } catch (const std::invalid_argument&) {
+        } catch (const happa::HappaError&) {
             rejected_nonfinite_qr = true;
         }
         assert(rejected_nonfinite_qr);
@@ -446,7 +446,7 @@ namespace happa::test {
             Matrix<double> nonfinite = {{1, 0}, {0, std::numeric_limits<double>::quiet_NaN()}};
             Matrix<double> rhs = {{1}, {1}};
             static_cast<void>(nonfinite.solve(rhs));
-        } catch (const std::invalid_argument&) {
+        } catch (const happa::HappaError&) {
             rejected_nonfinite_solve = true;
         }
         assert(rejected_nonfinite_solve);

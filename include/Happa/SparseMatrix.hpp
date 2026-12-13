@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Happa/Matrix.hpp"
+#include "Happa/Error.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -293,7 +294,7 @@ public:
             residual_squared = next_residual_squared;
         }
 
-        throw std::runtime_error("Conjugate gradient did not converge within max_iterations");
+        throw ConvergenceError("Conjugate gradient did not converge within max_iterations");
     }
 
     [[nodiscard]] std::vector<T> solve_preconditioned_conjugate_gradient(
@@ -395,7 +396,7 @@ public:
             preconditioned_residual = next_preconditioned_residual;
         }
 
-        throw std::runtime_error("Preconditioned conjugate gradient did not converge within max_iterations");
+        throw ConvergenceError("Preconditioned conjugate gradient did not converge within max_iterations");
     }
 
     [[nodiscard]] std::vector<T> solve_bicgstab(
@@ -433,7 +434,7 @@ public:
             const T rho = dot(shadow, residual);
             if (std::abs(rho) <=
                 std::numeric_limits<T>::epsilon() * std::max(norm2(shadow), T{1}) * residual_norm)
-                throw std::runtime_error("BiCGSTAB breakdown: rho is too small");
+                throw NumericalBreakdownError("BiCGSTAB breakdown: rho is too small");
 
             const T beta = (rho / rho_previous) * (alpha / omega);
             const auto previous_direction_product = multiply(direction);
@@ -445,7 +446,7 @@ public:
             const T denominator = dot(shadow, direction_product);
             if (std::abs(denominator) <=
                 std::numeric_limits<T>::epsilon() * norm2(shadow) * norm2(direction_product))
-                throw std::runtime_error("BiCGSTAB breakdown: alpha denominator is too small");
+                throw NumericalBreakdownError("BiCGSTAB breakdown: alpha denominator is too small");
             alpha = rho / denominator;
 
             std::vector<T> intermediate(rows);
@@ -463,10 +464,10 @@ public:
             if (omega_denominator <=
                 std::numeric_limits<T>::epsilon()
                 * norm2(intermediate_product) * norm2(intermediate_product))
-                throw std::runtime_error("BiCGSTAB breakdown: omega denominator is too small");
+                throw NumericalBreakdownError("BiCGSTAB breakdown: omega denominator is too small");
             omega = dot(intermediate_product, intermediate) / omega_denominator;
             if (!std::isfinite(omega) || omega == T{0})
-                throw std::runtime_error("BiCGSTAB breakdown: omega is too small");
+                throw NumericalBreakdownError("BiCGSTAB breakdown: omega is too small");
 
             for (std::size_t i = 0; i < rows; ++i) {
                 solution[i] += alpha * direction[i] + omega * intermediate[i];
@@ -474,12 +475,12 @@ public:
             }
             residual_norm = norm2(residual);
             if (!std::isfinite(residual_norm))
-                throw std::runtime_error("BiCGSTAB residual became non-finite");
+                throw NonFiniteError("BiCGSTAB residual became non-finite");
             if (residual_norm <= target) return solution;
             rho_previous = rho;
         }
 
-        throw std::runtime_error("BiCGSTAB did not converge within max_iterations");
+        throw ConvergenceError("BiCGSTAB did not converge within max_iterations");
     }
 
     [[nodiscard]] std::vector<T> solve_gmres(
@@ -518,7 +519,7 @@ public:
             T residual_norm = norm2(residual);
             if (residual_norm <= target) return solution;
             if (!std::isfinite(residual_norm))
-                throw std::runtime_error("GMRES residual became non-finite");
+                throw NonFiniteError("GMRES residual became non-finite");
 
             const std::size_t basis_count = std::min(restart, max_iterations - outer);
             std::vector<std::vector<T>> basis(basis_count + 1, std::vector<T>(rows, T{0}));
@@ -594,7 +595,7 @@ public:
                 for (size_t j = i + 1; j < used; ++j)
                     value -= hessenberg[i][j] * coordinates[j];
                 if (hessenberg[i][i] == T{0})
-                    throw std::runtime_error("GMRES encountered a singular triangular solve");
+                    throw NumericalBreakdownError("GMRES encountered a singular triangular solve");
                 coordinates[i] = value / hessenberg[i][i];
             }
             for (size_t i = 0; i < used; ++i)
@@ -604,7 +605,7 @@ public:
             outer += used;
         }
 
-        throw std::runtime_error("GMRES did not converge within max_iterations");
+        throw ConvergenceError("GMRES did not converge within max_iterations");
     }
 
     [[nodiscard]] std::vector<T> solve_ilu0(

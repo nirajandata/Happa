@@ -114,7 +114,7 @@ inline void test_sparse_matrix() {
         });
         const std::vector<double> b{1, 1};
         static_cast<void>(asymmetric.solve_conjugate_gradient(b));
-    } catch (const std::invalid_argument&) {
+    } catch (const std::exception&) {
         rejected_asymmetric = true;
     }
     assert(rejected_asymmetric);
@@ -130,7 +130,7 @@ inline void test_sparse_matrix() {
         const std::vector<double> b{1, 0};
         static_cast<void>(indefinite.solve_conjugate_gradient(b));
         static_cast<void>(indefinite.solve_preconditioned_conjugate_gradient(b));
-    } catch (const std::runtime_error&) {
+    } catch (const std::exception&) {
         rejected_non_positive_definite = true;
     }
     assert(rejected_non_positive_definite);

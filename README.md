@@ -6,6 +6,34 @@
  
 - All algorithms are written in **C++26** with `constexpr` support where possible.
 
+## Installation
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DHAPPA_BUILD_TESTS=ON \
+  -DHAPPA_BUILD_BENCHMARKS=OFF \
+  -DHAPPA_BUILD_EXAMPLES=ON
+cmake --build build
+cmake --install build --prefix /desired/prefix
+```
+
+From another CMake project:
+
+```cmake
+find_package(Happa CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE Happa::Happa)
+```
+
+See `docs/api.md` and `examples/` for API and solver usage.
+
+### C++ named module
+
+GCC 16 can build the experimental module interface after precompiling public headers:
+
+```sh
+CXX=g++ scripts/build_module.sh build-module
+```
+
 ##  Quick Start
 
 ```cpp
@@ -52,6 +80,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Matrix norms, rank/nullity, symmetry, positive-definiteness, full-rank checks, residual matrices, relative residual estimates, and relative matrix error are available for validation.
 - `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3` and separate baseline jobs.
 - `qr_parallel()` threads Householder column applications; double dot products use CPUID-selected AVX2/AVX512 kernels.
+- Eigenvector assembly and SVD factor-column assembly use worker threads for matrices with at least 128 columns.
 - Sparse-dense multiplication is cache-blocked across 256-column tiles.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
 - `solve_preconditioned_conjugate_gradient(rhs)` adds Jacobi diagonal preconditioning to sparse conjugate gradient.

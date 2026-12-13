@@ -16,6 +16,7 @@
 #include <numeric>
 #include <thread>
 #include <initializer_list>
+#include "Happa/Error.hpp"
 
 namespace happa {
     template<typename T>
@@ -554,6 +555,8 @@ namespace happa {
         [[nodiscard]] std::pair<Matrix, Matrix> qr_parallel(
             size_t worker_count = 0
         ) const requires std::floating_point<T> {
+            if (rows < 128)
+                return qr_impl(1);
             if (worker_count == 0)
                 worker_count = std::max<size_t>(1, std::thread::hardware_concurrency());
             return qr_impl(worker_count);
@@ -565,7 +568,7 @@ namespace happa {
         {
             for (const auto value : data) {
                 if (!std::isfinite(value))
-                    throw std::invalid_argument("QR decomposition requires finite values");
+                    throw NonFiniteError("QR decomposition requires finite values");
             }
 
             Matrix orthogonal = Matrix::identity(rows);
@@ -649,12 +652,12 @@ namespace happa {
             requires std::floating_point<T>
         {
             if (rows != cols)
-                throw std::invalid_argument("Cholesky decomposition requires a square matrix");
+                throw DimensionMismatchError("Cholesky decomposition requires a square matrix");
 
             T scale{};
             for (const auto value : data) {
                 if (!std::isfinite(value))
-                    throw std::invalid_argument("Cholesky decomposition requires finite values");
+                    throw NonFiniteError("Cholesky decomposition requires finite values");
                 scale = std::max(scale, std::abs(value));
             }
 
@@ -663,7 +666,7 @@ namespace happa {
             for (size_t i = 0; i < rows; ++i) {
                 for (size_t j = i + 1; j < cols; ++j) {
                     if (std::abs((*this)(i, j) - (*this)(j, i)) > tolerance)
-                        throw std::invalid_argument("Cholesky decomposition requires a symmetric matrix");
+                        throw HappaError("Cholesky decomposition requires a symmetric matrix");
                 }
             }
 
@@ -676,7 +679,7 @@ namespace happa {
 
                     if (i == j) {
                         if (value <= tolerance)
-                            throw std::runtime_error("Matrix is not positive definite");
+                            throw NotPositiveDefiniteError("Matrix is not positive definite");
                         lower(i, j) = std::sqrt(value);
                     } else {
                         lower(i, j) = value / lower(j, j);
@@ -691,12 +694,12 @@ namespace happa {
             requires std::floating_point<T>
         {
             if (rows != cols)
-                throw std::invalid_argument("Eigen decomposition requires a square matrix");
+                throw DimensionMismatchError("Eigen decomposition requires a square matrix");
 
             T scale{};
             for (const auto value : data) {
                 if (!std::isfinite(value))
-                    throw std::invalid_argument("Eigen decomposition requires finite values");
+                    throw NonFiniteError("Eigen decomposition requires finite values");
                 scale = std::max(scale, std::abs(value));
             }
 
@@ -710,7 +713,7 @@ namespace happa {
             for (size_t i = 0; i < rows; ++i) {
                 for (size_t j = i + 1; j < cols; ++j) {
                     if (std::abs((*this)(i, j) - (*this)(j, i)) > tolerance)
-                        throw std::invalid_argument("Eigen decomposition requires a symmetric matrix");
+                        throw HappaError("Eigen decomposition requires a symmetric matrix");
                 }
             }
 
@@ -761,7 +764,7 @@ namespace happa {
                 }
             }
             if (!converged)
-                throw std::runtime_error("Symmetric eigen decomposition did not converge");
+                throw ConvergenceError("Symmetric eigen decomposition did not converge");
 
             std::vector<size_t> order(rows);
             std::iota(order.begin(), order.end(), 0);
@@ -771,10 +774,33 @@ namespace happa {
 
             std::vector<T> eigenvalues(rows);
             Matrix sorted_vectors(rows, rows);
-            for (size_t j = 0; j < rows; ++j) {
-                eigenvalues[j] = diagonalized(order[j], order[j]) * scale;
-                for (size_t i = 0; i < rows; ++i)
-                    sorted_vectors(i, j) = eigenvectors(i, order[j]);
+            if (rows >= 128) {
+                const size_t worker_count =
+                    std::min(std::max<size_t>(1, std::thread::hardware_concurrency()), rows);
+                const size_t column_chunk =
+                    rows / worker_count + (rows % worker_count != 0);
+                std::vector<std::jthread> workers;
+                workers.reserve(worker_count);
+                for (size_t worker = 0; worker < worker_count; ++worker) {
+                    const size_t first = worker * column_chunk;
+                    const size_t end =
+                        first + std::min(column_chunk, (rows > first ? rows - first : 0));
+                    workers.emplace_back([&, first, end] {
+                        for (size_t j = first; j < end; ++j) {
+                            eigenvalues[j] = diagonalized(order[j], order[j]) * scale;
+                            for (size_t i = 0; i < rows; ++i)
+                                sorted_vectors(i, j) = eigenvectors(i, order[j]);
+                        }
+                    });
+                }
+                for (auto& worker : workers)
+                    worker.join();
+            } else {
+                for (size_t j = 0; j < rows; ++j) {
+                    eigenvalues[j] = diagonalized(order[j], order[j]) * scale;
+                    for (size_t i = 0; i < rows; ++i)
+                        sorted_vectors(i, j) = eigenvectors(i, order[j]);
+                }
             }
             return {std::move(eigenvalues), std::move(sorted_vectors)};
         }
@@ -794,7 +820,7 @@ namespace happa {
             T input_scale{};
             for (const auto value : data) {
                 if (!std::isfinite(value))
-                    throw std::invalid_argument("SVD requires finite values");
+                    throw NonFiniteError("SVD requires finite values");
                 input_scale = std::max(input_scale, std::abs(value));
             }
 
@@ -845,7 +871,7 @@ namespace happa {
                 }
             }
             if (!converged)
-                throw std::runtime_error("SVD did not converge");
+                throw ConvergenceError("SVD did not converge");
 
             std::vector<T> unsorted_values(cols);
             for (size_t j = 0; j < cols; ++j) {
@@ -863,40 +889,72 @@ namespace happa {
             Matrix left_vectors(rows, cols);
             Matrix transposed_right_vectors(cols, cols);
             std::vector<T> singular_values(cols);
-            for (size_t j = 0; j < cols; ++j) {
-                const size_t source = order[j];
-                const T normalized_singular_value = unsorted_values[source];
-                singular_values[j] = normalized_singular_value * input_scale;
-                if (normalized_singular_value > T{0}) {
-                    for (size_t i = 0; i < rows; ++i)
-                        left_vectors(i, j) = work(i, source) / normalized_singular_value;
-                } else {
-                    bool found_basis_vector = false;
-                    for (size_t candidate = 0; candidate < rows && !found_basis_vector; ++candidate) {
-                        std::vector<T> basis(rows, T{0});
-                        basis[candidate] = T{1};
-                        for (size_t previous = 0; previous < j; ++previous) {
-                            T projection{};
-                            for (size_t i = 0; i < rows; ++i)
-                                projection += basis[i] * left_vectors(i, previous);
-                            for (size_t i = 0; i < rows; ++i)
-                                basis[i] -= projection * left_vectors(i, previous);
+            if (cols >= 128) {
+                const size_t worker_count =
+                    std::min(std::max<size_t>(1, std::thread::hardware_concurrency()), cols);
+                const size_t column_chunk =
+                    cols / worker_count + (cols % worker_count != 0);
+                std::vector<std::jthread> workers;
+                workers.reserve(worker_count);
+                for (size_t worker = 0; worker < worker_count; ++worker) {
+                    const size_t first = worker * column_chunk;
+                    const size_t end =
+                        first + std::min(column_chunk, (cols > first ? cols - first : 0));
+                    workers.emplace_back([&, first, end] {
+                        for (size_t j = first; j < end; ++j) {
+                            const size_t source = order[j];
+                            const T normalized_singular_value = unsorted_values[source];
+                            singular_values[j] = normalized_singular_value * input_scale;
+                            if (normalized_singular_value > T{0}) {
+                                for (size_t i = 0; i < rows; ++i)
+                                    left_vectors(i, j) =
+                                        work(i, source) / normalized_singular_value;
+                            }
+                            for (size_t i = 0; i < cols; ++i)
+                                transposed_right_vectors(j, i) = right_vectors(i, source);
                         }
-
-                        T norm{};
-                        for (const auto value : basis)
-                            norm = std::hypot(norm, value);
-                        if (norm > tolerance) {
-                            for (size_t i = 0; i < rows; ++i)
-                                left_vectors(i, j) = basis[i] / norm;
-                            found_basis_vector = true;
-                        }
-                    }
-                    if (!found_basis_vector)
-                        throw std::runtime_error("SVD could not construct an orthonormal basis");
+                    });
                 }
-                for (size_t i = 0; i < cols; ++i)
-                    transposed_right_vectors(j, i) = right_vectors(i, source);
+                for (auto& worker : workers)
+                    worker.join();
+            } else {
+                for (size_t j = 0; j < cols; ++j) {
+                    const size_t source = order[j];
+                    const T normalized_singular_value = unsorted_values[source];
+                    singular_values[j] = normalized_singular_value * input_scale;
+                    if (normalized_singular_value > T{0}) {
+                        for (size_t i = 0; i < rows; ++i)
+                            left_vectors(i, j) =
+                                work(i, source) / normalized_singular_value;
+                    } else {
+                        bool found_basis_vector = false;
+                        for (size_t candidate = 0;
+                             candidate < rows && !found_basis_vector;
+                             ++candidate) {
+                            std::vector<T> basis(rows, T{0});
+                            basis[candidate] = T{1};
+                            for (size_t previous = 0; previous < j; ++previous) {
+                                T projection{};
+                                for (size_t i = 0; i < rows; ++i)
+                                    projection += basis[i] * left_vectors(i, previous);
+                                for (size_t i = 0; i < rows; ++i)
+                                    basis[i] -= projection * left_vectors(i, previous);
+                            }
+                            T norm{};
+                            for (const auto value : basis)
+                                norm = std::hypot(norm, value);
+                            if (norm > tolerance) {
+                                for (size_t i = 0; i < rows; ++i)
+                                    left_vectors(i, j) = basis[i] / norm;
+                                found_basis_vector = true;
+                            }
+                        }
+                        if (!found_basis_vector)
+                            throw NumericalBreakdownError("SVD could not construct an orthonormal basis");
+                    }
+                    for (size_t i = 0; i < cols; ++i)
+                        transposed_right_vectors(j, i) = right_vectors(i, source);
+                }
             }
             return {
                 std::move(left_vectors),
@@ -963,7 +1021,7 @@ namespace happa {
             Matrix result(rows, cols);
             for (size_t i = 0; i < rows; ++i) {
                 if (!(eigenvalues[i] > T{0}) || !std::isfinite(eigenvalues[i]))
-                    throw std::runtime_error("Matrix logarithm requires positive eigenvalues");
+                    throw NotPositiveDefiniteError("Matrix logarithm requires positive eigenvalues");
             }
 
             Matrix log_diagonal(rows, cols);
@@ -985,7 +1043,7 @@ namespace happa {
             Matrix root_diagonal(rows, cols);
             for (size_t i = 0; i < rows; ++i) {
                 if (!(eigenvalues[i] >= T{0}) || !std::isfinite(eigenvalues[i]))
-                    throw std::runtime_error("Matrix square root requires non-negative eigenvalues");
+                    throw HappaError("Matrix square root requires non-negative eigenvalues");
                 root_diagonal(i, i) = std::sqrt(eigenvalues[i]);
             }
             return eigenvectors * root_diagonal * eigenvectors.transpose();
@@ -1017,7 +1075,7 @@ namespace happa {
                 throw std::invalid_argument("Polar decomposition requires a non-empty matrix");
             auto [left_vectors, singular_values, right_vectors] = svd();
             if (singular_values.empty())
-                throw std::runtime_error("Polar decomposition failed");
+                throw NumericalBreakdownError("Polar decomposition failed");
 
             Matrix unitary = left_vectors * right_vectors;
 
@@ -1052,7 +1110,7 @@ namespace happa {
             Matrix transformed =
                 lower_inverse * (*this) * lower_inverse.transpose();
             if (!transformed.is_symmetric())
-                throw std::runtime_error("Generalized eigen transformation failed");
+                throw NumericalBreakdownError("Generalized eigen transformation failed");
 
             auto [eigenvalues, transformed_vectors] = transformed.symmetric_eigen();
             Matrix eigenvectors(cols, cols);
@@ -1233,7 +1291,7 @@ namespace happa {
             Matrix solution(cols, B.cols);
             for (size_t i = 0; i < cols; ++i) {
                 if (std::abs(upper(i, i)) <= tolerance)
-                    throw std::runtime_error("Least-squares matrix is rank deficient");
+                    throw RankDeficientError("Least-squares matrix is rank deficient");
             }
 
             for (size_t j = 0; j < B.cols; ++j) {
@@ -1254,7 +1312,7 @@ namespace happa {
             T matrix_scale{};
             for (const auto value : data) {
                 if (!std::isfinite(value))
-                    throw std::invalid_argument("Matrix must contain finite values");
+                    throw NonFiniteError("Matrix must contain finite values");
                 matrix_scale = std::max(matrix_scale, std::abs(value));
             }
             for (const auto value : B.data) {
@@ -1284,7 +1342,7 @@ namespace happa {
                 }
 
                 if (max_val <= singular_tolerance)
-                    throw std::runtime_error("Matrix is singular or numerically rank deficient");
+                    throw RankDeficientError("Matrix is singular or numerically rank deficient");
 
                 if (pivot != k) {
                     for (size_t j = 0; j < n; ++j) std::swap(LU(k, j), LU(pivot, j));
