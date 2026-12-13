@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+#include "Happa/Simd.hpp"
 
 namespace happa {
 
@@ -372,7 +373,11 @@ public:
 
     [[nodiscard]] constexpr T dot(const Vector& other) const {
         if (size() != other.size()) throw std::invalid_argument("Vector sizes differ");
-        return std::inner_product(data_.begin(), data_.end(), other.data_.begin(), T{0});
+        if constexpr (std::same_as<T, double>) {
+            return static_cast<T>(simd::dot(data_.data(), other.data_.data(), data_.size()));
+        } else {
+            return std::inner_product(data_.begin(), data_.end(), other.data_.begin(), T{0});
+        }
     }
 
     [[nodiscard]] constexpr Vector cross(const Vector& other) const {

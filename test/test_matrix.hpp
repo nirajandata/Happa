@@ -69,6 +69,11 @@ namespace happa::test {
         for (size_t i = 0; i < identity.data.size(); ++i)
             assert(is_near(orthogonality.data[i], identity.data[i]));
 
+        auto [parallel_Q, parallel_R] = qr_input.qr_parallel(2);
+        auto parallel_reconstruction = parallel_Q * parallel_R;
+        for (size_t i = 0; i < qr_input.data.size(); ++i)
+            assert(is_near(parallel_reconstruction.data[i], qr_input.data[i]));
+
         Matrix<double> symmetric = {{4, 1}, {1, 3}};
         auto [eigenvalues, eigenvectors] = symmetric.symmetric_eigen();
         Matrix<double> eigenvalue_matrix(2, 2);

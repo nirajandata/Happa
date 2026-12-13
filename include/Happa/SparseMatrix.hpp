@@ -115,12 +115,16 @@ public:
             throw std::invalid_argument("Dimension mismatch with sparse matrix");
 
         Matrix<T> result(rows, matrix.cols);
-        for (std::size_t i = 0; i < rows; ++i) {
-            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
-                const auto k = column_indices_[index];
-                const auto value = values_[index];
-                for (std::size_t j = 0; j < matrix.cols; ++j)
-                    result(i, j) += value * matrix(k, j);
+        constexpr std::size_t column_block = 256;
+        for (std::size_t j0 = 0; j0 < matrix.cols; j0 += column_block) {
+            const std::size_t j1 = std::min(j0 + column_block, matrix.cols);
+            for (std::size_t i = 0; i < rows; ++i) {
+                for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                    const auto k = column_indices_[index];
+                    const auto value = values_[index];
+                    for (std::size_t j = j0; j < j1; ++j)
+                        result(i, j) += value * matrix(k, j);
+                }
             }
         }
         return result;

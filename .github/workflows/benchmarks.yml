@@ -1,0 +1,23 @@
+name: Release Benchmarks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 0"
+
+jobs:
+  benchmarks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build benchmarks
+        run: cmake --build build --target Happa_Benchmark happa_vector_bench Happa_Numerics_Benchmark -j2
+      - name: Run benchmark baseline
+        run: python3 scripts/run_benchmarks.py build benchmark-results
+      - name: Upload benchmark baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmark-results

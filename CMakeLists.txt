@@ -72,6 +72,7 @@ target_link_libraries(Happa_Numerics_Benchmark PRIVATE
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(target IN ITEMS Happa_Benchmark happa_vector_bench Happa_Numerics_Benchmark)
-        target_compile_options(${target} PRIVATE -O3 -march=native)
+        target_compile_options(${target} PRIVATE -O3)
+        target_compile_features(${target} PRIVATE cxx_std_26)
     endforeach()
 endif()

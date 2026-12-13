@@ -545,8 +545,23 @@ namespace happa {
             return result;
         }
 
-        [[nodiscard]] constexpr std::pair<Matrix, Matrix> qr() const
+        [[nodiscard]] std::pair<Matrix, Matrix> qr() const
             requires std::floating_point<T>
+        {
+            return qr_impl(1);
+        }
+
+        [[nodiscard]] std::pair<Matrix, Matrix> qr_parallel(
+            size_t worker_count = 0
+        ) const requires std::floating_point<T> {
+            if (worker_count == 0)
+                worker_count = std::max<size_t>(1, std::thread::hardware_concurrency());
+            return qr_impl(worker_count);
+        }
+
+        [[nodiscard]] std::pair<Matrix, Matrix> qr_impl(
+            size_t worker_count
+        ) const requires std::floating_point<T>
         {
             for (const auto value : data) {
                 if (!std::isfinite(value))
@@ -575,23 +590,52 @@ namespace happa {
                 if (squared_norm == T{0}) continue;
 
                 const T factor = T{2} / squared_norm;
-                for (size_t j = k; j < cols; ++j) {
-                    T projection{};
-                    for (size_t i = k; i < rows; ++i)
-                        projection += reflector[i - k] * upper(i, j);
-                    projection *= factor;
-                    for (size_t i = k; i < rows; ++i)
-                        upper(i, j) -= projection * reflector[i - k];
+                worker_count = std::min(worker_count, std::max<size_t>(1, cols - k));
+                std::vector<std::jthread> upper_workers;
+                upper_workers.reserve(worker_count);
+                const size_t column_count = cols - k;
+                const size_t column_chunk =
+                    column_count / worker_count + (column_count % worker_count != 0);
+                for (size_t worker = 0; worker < worker_count; ++worker) {
+                    const size_t first = k + worker * column_chunk;
+                    const size_t end =
+                        first + std::min(column_chunk, (cols > first ? cols - first : 0));
+                    upper_workers.emplace_back([&, first, end] {
+                        for (size_t j = first; j < end; ++j) {
+                            T projection{};
+                            for (size_t i = k; i < rows; ++i)
+                                projection += reflector[i - k] * upper(i, j);
+                            projection *= factor;
+                            for (size_t i = k; i < rows; ++i)
+                                upper(i, j) -= projection * reflector[i - k];
+                        }
+                    });
                 }
+                for (auto& worker : upper_workers)
+                    worker.join();
 
-                for (size_t i = 0; i < rows; ++i) {
-                    T projection{};
-                    for (size_t j = k; j < rows; ++j)
-                        projection += orthogonal(i, j) * reflector[j - k];
-                    projection *= factor;
-                    for (size_t j = k; j < rows; ++j)
-                        orthogonal(i, j) -= projection * reflector[j - k];
+                worker_count = std::min(worker_count, std::max<size_t>(1, rows));
+                std::vector<std::jthread> orthogonal_workers;
+                orthogonal_workers.reserve(worker_count);
+                const size_t row_chunk =
+                    rows / worker_count + (rows % worker_count != 0);
+                for (size_t worker = 0; worker < worker_count; ++worker) {
+                    const size_t first = worker * row_chunk;
+                    const size_t end =
+                        first + std::min(row_chunk, (rows > first ? rows - first : 0));
+                    orthogonal_workers.emplace_back([&, first, end] {
+                        for (size_t i = first; i < end; ++i) {
+                            T projection{};
+                            for (size_t j = k; j < rows; ++j)
+                                projection += orthogonal(i, j) * reflector[j - k];
+                            projection *= factor;
+                            for (size_t j = k; j < rows; ++j)
+                                orthogonal(i, j) -= projection * reflector[j - k];
+                        }
+                    });
                 }
+                for (auto& worker : orthogonal_workers)
+                    worker.join();
 
                 upper(k, k) = -std::copysign(norm, diagonal);
                 for (size_t i = k + 1; i < rows; ++i)

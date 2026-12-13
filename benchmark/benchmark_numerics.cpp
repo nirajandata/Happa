@@ -62,6 +62,18 @@ void BM_MatrixCholesky(benchmark::State& state) {
     state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(size * size * size));
 }
 
+void BM_MatrixQRParallel(benchmark::State& state) {
+    const auto size = static_cast<std::size_t>(state.range(0));
+    const auto matrix = make_dense_matrix(size);
+    for (auto _ : state) {
+        auto [q, r] = matrix.qr_parallel();
+        benchmark::DoNotOptimize(q.data.data());
+        benchmark::DoNotOptimize(r.data.data());
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(size * size * size));
+}
+
 void BM_MatrixEigen(benchmark::State& state) {
     const auto size = static_cast<std::size_t>(state.range(0));
     const auto matrix = make_dense_matrix(size);
@@ -202,6 +214,7 @@ void BM_SparseGMRES(benchmark::State& state) {
 }
 
 BENCHMARK(BM_MatrixQR)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
+BENCHMARK(BM_MatrixQRParallel)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
 BENCHMARK(BM_MatrixCholesky)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
 BENCHMARK(BM_MatrixEigen)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
 BENCHMARK(BM_MatrixSVD)->Arg(8)->Arg(16)->Arg(32)->Arg(64);
