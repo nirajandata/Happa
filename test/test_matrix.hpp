@@ -195,6 +195,34 @@ namespace happa::test {
             assert(is_near(value, 0.0, 1e-9));
         std::println("[PASS] QR least-squares solutions satisfy residual checks.");
 
+        Matrix<double> pseudoinverse_input = {{1, 2}, {2, 4}, {3, 6}};
+        auto pseudo = pseudoinverse_input.pseudoinverse();
+        auto pseudo_reconstruction =
+            pseudoinverse_input * pseudo * pseudoinverse_input;
+        for (size_t i = 0; i < pseudoinverse_input.data.size(); ++i)
+            assert(is_near(pseudo_reconstruction.data[i], pseudoinverse_input.data[i]));
+
+        auto pseudo_fixed_point =
+            pseudo * pseudoinverse_input * pseudo;
+        for (size_t i = 0; i < pseudo.data.size(); ++i)
+            assert(is_near(pseudo_fixed_point.data[i], pseudo.data[i]));
+
+        Matrix<double> svd_rhs = {{1}, {2}, {3}};
+        auto svd_fit = pseudoinverse_input.solve_svd(svd_rhs);
+        auto svd_normal_residual =
+            pseudoinverse_input.transpose() *
+            (pseudoinverse_input * svd_fit - svd_rhs);
+        for (const auto value : svd_normal_residual.data)
+            assert(is_near(value, 0.0));
+
+        Matrix<double> invertible = {{4, 7}, {2, 6}};
+        auto invertible_pseudo = invertible.pseudoinverse();
+        auto invertible_identity = invertible * invertible_pseudo;
+        auto identity_two = Matrix<double>::identity(2);
+        for (size_t i = 0; i < identity_two.data.size(); ++i)
+            assert(is_near(invertible_identity.data[i], identity_two.data[i]));
+        std::println("[PASS] SVD pseudoinverse and rank-deficient least-squares correct.");
+
         bool rejected_rank_deficient = false;
         try {
             Matrix<double> rank_deficient = {{1, 2}, {2, 4}, {3, 6}};

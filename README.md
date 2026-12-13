@@ -46,6 +46,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - `solve_cholesky(B)` handles SPD systems; `least_squares(B)` uses QR for overdetermined systems and rejects rank-deficient inputs.
 - Symmetric matrices support Jacobi eigenvalue/eigenvector decomposition; dense matrices support economy SVD with descending singular values.
 - `condition_number()` estimates the 2-norm condition number from singular values.
+- `pseudoinverse()` and `solve_svd(B)` provide minimum-norm SVD solutions for ill-conditioned and rank-deficient systems.
 - `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3 -march=native`.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
 
@@ -53,6 +54,8 @@ Benchmarked using Google Benchmark on matrix multiplication.
 auto [eigenvalues, eigenvectors] = A.symmetric_eigen();
 auto [U, singular_values, Vt] = A.svd();
 double condition = A.condition_number();
+auto pseudo_inverse = A.pseudoinverse();
+auto svd_solution = A.solve_svd(B);
 auto parallel_product = A.multiply_parallel(B);
 
 happa::SparseMatrix<double> sparse(A);

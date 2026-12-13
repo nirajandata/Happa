@@ -684,6 +684,76 @@ namespace happa {
             return largest / smallest;
         }
 
+        [[nodiscard]] constexpr Matrix pseudoinverse(
+            T relative_threshold = T{0}
+        ) const requires std::floating_point<T> {
+            auto [left_vectors, singular_values, right_vectors] = svd();
+            if (singular_values.empty())
+                return Matrix(cols, rows);
+
+            const T largest = singular_values.front();
+            if (relative_threshold < T{0})
+                throw std::invalid_argument("Relative threshold must be non-negative");
+            if (relative_threshold == T{0}) {
+                relative_threshold = std::numeric_limits<T>::epsilon()
+                                   * static_cast<T>(std::max(rows, cols)) * T{8};
+            }
+
+            Matrix result(cols, rows);
+            for (size_t j = 0; j < singular_values.size(); ++j) {
+                if (singular_values[j] <= relative_threshold * largest) continue;
+                const T reciprocal = T{1} / singular_values[j];
+                for (size_t i = 0; i < cols; ++i) {
+                    for (size_t k = 0; k < rows; ++k) {
+                        result(i, k) += right_vectors(j, i)
+                                       * reciprocal
+                                       * left_vectors(k, j);
+                    }
+                }
+            }
+            return result;
+        }
+
+        [[nodiscard]] constexpr Matrix solve_svd(
+            const Matrix &B,
+            T relative_threshold = T{0}
+        ) const requires std::floating_point<T> {
+            if (rows != B.rows)
+                throw std::invalid_argument("Dimension mismatch with B");
+            for (const auto value : B.data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Right-hand side must contain finite values");
+            }
+            if (relative_threshold < T{0})
+                throw std::invalid_argument("Relative threshold must be non-negative");
+
+            auto [left_vectors, singular_values, right_vectors] = svd();
+            if (singular_values.empty())
+                return Matrix(cols, B.cols);
+
+            const T largest = singular_values.front();
+            if (relative_threshold == T{0}) {
+                relative_threshold = std::numeric_limits<T>::epsilon()
+                                   * static_cast<T>(std::max(rows, cols)) * T{8};
+            }
+
+            Matrix solution(cols, B.cols);
+            for (size_t j = 0; j < singular_values.size(); ++j) {
+                if (singular_values[j] <= relative_threshold * largest) continue;
+                const T reciprocal = T{1} / singular_values[j];
+                for (size_t output_column = 0; output_column < B.cols; ++output_column) {
+                    T projection{};
+                    for (size_t i = 0; i < rows; ++i)
+                        projection += left_vectors(i, j) * B(i, output_column);
+                    projection *= reciprocal;
+                    for (size_t i = 0; i < cols; ++i)
+                        solution(i, output_column) +=
+                            right_vectors(j, i) * projection;
+                }
+            }
+            return solution;
+        }
+
         [[nodiscard]] constexpr Matrix solve_cholesky(const Matrix &B) const
             requires std::floating_point<T>
         {
