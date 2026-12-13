@@ -47,7 +47,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Symmetric matrices support Jacobi eigenvalue/eigenvector decomposition; dense matrices support economy SVD with descending singular values.
 - `condition_number()` estimates the 2-norm condition number from singular values.
 - `pseudoinverse()` and `solve_svd(B)` provide minimum-norm SVD solutions for ill-conditioned and rank-deficient systems.
-- Matrix norms, rank/nullity, symmetry, positive-definiteness, full-rank checks, residual matrices, and relative residual estimates are available for validation.
+- Matrix norms, rank/nullity, symmetry, positive-definiteness, full-rank checks, residual matrices, relative residual estimates, and relative matrix error are available for validation.
 - `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3 -march=native`.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
 - `solve_preconditioned_conjugate_gradient(rhs)` adds Jacobi diagonal preconditioning to sparse conjugate gradient.
@@ -65,6 +65,8 @@ auto result = sparse.solve_conjugate_gradient(rhs);
 ```
 
 The eigen and SVD methods require floating-point matrix elements. Sparse conjugate gradient requires a symmetric positive-definite matrix and throws if its iteration limit is reached.
+
+Numerical APIs validate finite inputs, reject ragged matrices and dimension mismatches, use scale-aware singularity thresholds, and expose residual/rank diagnostics. Randomized tests cover SPD solves and tall/wide SVD reconstruction.
 
 ### Benchmarks
 

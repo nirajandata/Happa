@@ -256,6 +256,7 @@ namespace happa::test {
         for (const auto value : residual_matrix.data)
             assert(is_near(value, 0.0));
         assert(A.relative_residual(residual_solution, residual_rhs) < 1e-15);
+        assert(Matrix<double>::relative_error(residual_solution, residual_solution) == 0.0);
         std::println("[PASS] Residual and backward-error validation correct.");
 
         Matrix<double> wide = {{1, 2, 3, 4}, {5, 6, 7, 8}};
@@ -344,6 +345,88 @@ namespace happa::test {
 
     inline void run_all_tests() {
         std::println("--- Running Happa Matrix Test Suite ---");
+
+        bool rejected_ragged_matrix = false;
+        try {
+            static_cast<void>(Matrix<double>{{1, 2}, {3}});
+        } catch (const std::invalid_argument&) {
+            rejected_ragged_matrix = true;
+        }
+        assert(rejected_ragged_matrix);
+
+        bool rejected_nonfinite_qr = false;
+        try {
+            Matrix<double> nonfinite = {{1, 0}, {0, std::numeric_limits<double>::quiet_NaN()}};
+            static_cast<void>(nonfinite.qr());
+        } catch (const std::invalid_argument&) {
+            rejected_nonfinite_qr = true;
+        }
+        assert(rejected_nonfinite_qr);
+
+        Matrix<double> empty(0, 0);
+        assert(empty.determinant() == 1.0);
+        assert(empty.solve(Matrix<double>(0, 1)).rows == 0);
+
+        Matrix<double> scaled = {{1e-300, 0.0}, {0.0, 1e-300}};
+        Matrix<double> scaled_rhs = {{1e-300}, {2e-300}};
+        auto scaled_solution = scaled.solve(scaled_rhs);
+        assert(scaled_solution(0, 0) == 1.0);
+        assert(scaled_solution(1, 0) == 2.0);
+        assert(scaled.determinant() == 0.0);
+
+        bool rejected_nonfinite_solve = false;
+        try {
+            Matrix<double> nonfinite = {{1, 0}, {0, std::numeric_limits<double>::quiet_NaN()}};
+            Matrix<double> rhs = {{1}, {1}};
+            static_cast<void>(nonfinite.solve(rhs));
+        } catch (const std::invalid_argument&) {
+            rejected_nonfinite_solve = true;
+        }
+        assert(rejected_nonfinite_solve);
+
+        std::mt19937 generator(123456);
+        std::uniform_real_distribution<double> distribution(-1.0, 1.0);
+        for (size_t size = 2; size <= 6; ++size) {
+            Matrix<double> matrix(size, size);
+            for (auto& value : matrix.data)
+                value = distribution(generator);
+
+            auto gram = matrix.transpose() * matrix;
+            for (size_t i = 0; i < size; ++i)
+                gram(i, i) += 0.25;
+
+            Matrix<double> solution(size, 1);
+            for (size_t i = 0; i < size; ++i)
+                solution(i, 0) = static_cast<double>(i + 1);
+            auto right_hand_side = gram * solution;
+            auto computed = gram.solve_cholesky(right_hand_side);
+            auto solve_residual = gram.residual(computed, right_hand_side);
+            for (const auto value : solve_residual.data)
+                assert(std::abs(value) < 1e-7);
+
+            auto [eigenvalues, eigenvectors] = gram.symmetric_eigen();
+            Matrix<double> eigenvalue_matrix(size, size);
+            for (size_t i = 0; i < eigenvalues.size(); ++i)
+                eigenvalue_matrix(i, i) = eigenvalues[i];
+            auto eigen_residual = gram * eigenvectors - eigenvectors * eigenvalue_matrix;
+            for (const auto value : eigen_residual.data)
+                assert(std::abs(value) < 1e-7);
+        }
+
+        for (size_t rows = 2; rows <= 5; ++rows) {
+            Matrix<double> rectangular(rows, rows + 1);
+            for (auto& value : rectangular.data)
+                value = distribution(generator);
+            auto [u, singular_values, vt] = rectangular.svd();
+            Matrix<double> sigma(rows, rows);
+            for (size_t i = 0; i < singular_values.size(); ++i)
+                sigma(i, i) = singular_values[i];
+            auto reconstruction = u * sigma * vt;
+            for (size_t i = 0; i < rectangular.data.size(); ++i)
+                assert(std::abs(reconstruction.data[i] - rectangular.data[i])
+                       < 1e-7 * std::max(1.0, std::abs(rectangular.data[i])));
+        }
+        std::println("[PASS] Randomized numerical reconstruction and solve checks correct.");
 
         Matrix<int> S1 = {{1, 2}, {3, 4}};
         Matrix<int> S2 = {{5, 6}, {7, 8}};

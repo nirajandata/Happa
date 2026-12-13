@@ -15,6 +15,7 @@
 #include <tuple>
 #include <numeric>
 #include <thread>
+#include <initializer_list>
 
 namespace happa {
     template<typename T>
@@ -47,7 +48,21 @@ namespace happa {
 
         constexpr Matrix(std::initializer_list<std::initializer_list<T> > list) {
             rows = list.size();
+            if (rows == 0) {
+                cols = 0;
+                return;
+            }
             cols = list.begin()->size();
+            if (cols == 0) {
+                for (const auto &row_list : list)
+                    if (row_list.size() != 0)
+                        throw std::invalid_argument("Matrix rows must have equal length");
+                return;
+            }
+            for (const auto &row_list : list) {
+                if (row_list.size() != cols)
+                    throw std::invalid_argument("Matrix rows must have equal length");
+            }
             data.reserve(rows * cols);
             for (const auto &row_list: list) {
                 data.insert(data.end(), row_list.begin(), row_list.end());
@@ -182,12 +197,37 @@ namespace happa {
             requires std::floating_point<T>
         {
             if (rows != cols) return false;
-            try {
-                static_cast<void>(cholesky());
-                return true;
-            } catch (const std::exception&) {
-                return false;
+            T scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value)) return false;
+                scale = std::max(scale, std::abs(value));
             }
+            if (scale == T{0}) return false;
+
+            const T tolerance = std::numeric_limits<T>::epsilon()
+                              * scale * static_cast<T>(std::max(size_t{1}, rows)) * T{16};
+            for (size_t i = 0; i < rows; ++i) {
+                for (size_t j = i + 1; j < cols; ++j) {
+                    if (std::abs((*this)(i, j) - (*this)(j, i)) > tolerance)
+                        return false;
+                }
+            }
+
+            Matrix lower(rows, cols);
+            for (size_t i = 0; i < rows; ++i) {
+                for (size_t j = 0; j <= i; ++j) {
+                    T value = (*this)(i, j);
+                    for (size_t k = 0; k < j; ++k)
+                        value -= lower(i, k) * lower(j, k);
+                    if (i == j) {
+                        if (value <= tolerance) return false;
+                        lower(i, j) = std::sqrt(value);
+                    } else {
+                        lower(i, j) = value / lower(j, j);
+                    }
+                }
+            }
+            return true;
         }
 
         [[nodiscard]] constexpr size_t rank(
@@ -253,6 +293,20 @@ namespace happa {
                 + right_hand_side.norm_frobenius();
             if (denominator == T{0}) return residual_matrix.norm_frobenius();
             return residual_matrix.norm_frobenius() / denominator;
+        }
+
+        [[nodiscard]] static constexpr T relative_error(
+            const Matrix &approximate,
+            const Matrix &exact
+        ) requires std::floating_point<T> {
+            if (approximate.rows != exact.rows || approximate.cols != exact.cols)
+                throw std::invalid_argument("Matrix dimensions differ");
+
+            const T exact_norm = exact.norm_frobenius();
+            const Matrix difference = approximate - exact;
+            const T difference_norm = difference.norm_frobenius();
+            if (exact_norm == T{0}) return difference_norm;
+            return difference_norm / exact_norm;
         }
 
         [[nodiscard]] constexpr Matrix inverse() const {
@@ -361,6 +415,16 @@ namespace happa {
 
         [[nodiscard]] constexpr Matrix operator*(const Matrix &other) const {
             if (cols != other.rows) throw std::invalid_argument("Dimension mismatch");
+            if constexpr (std::floating_point<T>) {
+                for (const auto value : data)
+                    if (!std::isfinite(value))
+                        throw std::invalid_argument("Left matrix must contain finite values");
+                for (const auto value : other.data)
+                    if (!std::isfinite(value))
+                        throw std::invalid_argument("Right matrix must contain finite values");
+            }
+            if (rows == 0 || cols == 0 || other.cols == 0)
+                return Matrix(rows, other.cols);
 
             size_t max_dim = std::max({rows, cols, other.cols});
 
@@ -961,8 +1025,23 @@ namespace happa {
         [[nodiscard]] constexpr Matrix solve(const Matrix &B) const {
             if (rows != cols) throw std::invalid_argument("Matrix must be square to solve");
             if (rows != B.rows) throw std::invalid_argument("Dimension mismatch with B");
+            T matrix_scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Matrix must contain finite values");
+                matrix_scale = std::max(matrix_scale, std::abs(value));
+            }
+            for (const auto value : B.data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Right-hand side must contain finite values");
+            }
+            if (rows == 0) return Matrix(0, B.cols);
 
             size_t n = rows;
+            const T singular_tolerance = std::numeric_limits<T>::epsilon()
+                                       * matrix_scale
+                                       * static_cast<T>(n)
+                                       * T{32};
             Matrix LU = *this;
             std::vector<size_t> P(n);
             std::iota(P.begin(), P.end(), 0);
@@ -978,7 +1057,8 @@ namespace happa {
                     }
                 }
 
-                if (max_val < 1e-18) throw std::runtime_error("Matrix is singular");
+                if (max_val <= singular_tolerance)
+                    throw std::runtime_error("Matrix is singular or numerically rank deficient");
 
                 if (pivot != k) {
                     for (size_t j = 0; j < n; ++j) std::swap(LU(k, j), LU(pivot, j));
@@ -1020,6 +1100,19 @@ namespace happa {
 
         [[nodiscard]] constexpr T determinant() const {
             size_t n = rows;
+            if (rows != cols)
+                throw std::invalid_argument("Determinant requires a square matrix");
+            T matrix_scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Determinant requires finite values");
+                matrix_scale = std::max(matrix_scale, std::abs(value));
+            }
+            if (n == 0) return T{1};
+            const T singular_tolerance = std::numeric_limits<T>::epsilon()
+                                       * matrix_scale
+                                       * static_cast<T>(n)
+                                       * T{32};
             Matrix LU = *this;
             int sign = 1;
             for (size_t k = 0; k < n; ++k) {
@@ -1029,7 +1122,7 @@ namespace happa {
                     max_v = std::abs(LU(i, k));
                     pivot = i;
                 }
-                if (max_v < 1e-18) return T{0};
+                if (max_v <= singular_tolerance) return T{0};
                 if (pivot != k) {
                     for (size_t j = 0; j < n; ++j) std::swap(LU(k, j), LU(pivot, j));
                     sign *= -1;
@@ -1047,6 +1140,15 @@ namespace happa {
 
         [[nodiscard]] constexpr Matrix operator/(const Matrix &other) const {
             if (other.rows != other.cols) throw std::invalid_argument("Division requires square denominator");
+            if (cols != other.rows) throw std::invalid_argument("Division dimension mismatch");
+            if constexpr (std::floating_point<T>) {
+                for (const auto value : data)
+                    if (!std::isfinite(value))
+                        throw std::invalid_argument("Numerator must contain finite values");
+                for (const auto value : other.data)
+                    if (!std::isfinite(value))
+                        throw std::invalid_argument("Denominator must contain finite values");
+            }
             auto AT = this->transpose();
             auto BT = other.transpose();
             return BT.solve(AT).transpose();
