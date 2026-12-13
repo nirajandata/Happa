@@ -47,6 +47,8 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Symmetric matrices support Jacobi eigenvalue/eigenvector decomposition; dense matrices support economy SVD with descending singular values.
 - `condition_number()` estimates the 2-norm condition number from singular values.
 - `pseudoinverse()` and `solve_svd(B)` provide minimum-norm SVD solutions for ill-conditioned and rank-deficient systems.
+- `matrix_exponential()`, `matrix_logarithm()`, `square_root()`, and `matrix_power()` provide dense matrix function operations.
+- `polar()` produces unitary and positive-semidefinite factors; `generalized_symmetric_eigen(B)` solves symmetric generalized eigenproblems; `rank_revealing()` reports numerical rank.
 - Matrix norms, rank/nullity, symmetry, positive-definiteness, full-rank checks, residual matrices, relative residual estimates, and relative matrix error are available for validation.
 - `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3 -march=native`.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.

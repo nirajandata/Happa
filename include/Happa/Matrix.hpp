@@ -861,6 +861,188 @@ namespace happa {
             };
         }
 
+        [[nodiscard]] constexpr Matrix matrix_exponential(size_t terms = 20) const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Matrix exponential requires a square matrix");
+            if (terms < 1)
+                throw std::invalid_argument("Matrix exponential requires at least one Taylor term");
+            for (const auto value : data) {
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Matrix exponential requires finite values");
+            }
+            if (rows == 0) return Matrix(0, 0);
+
+            T matrix_norm = norm_infinity();
+            if (matrix_norm == T{0}) return identity(rows);
+
+            size_t squarings = 0;
+            while (matrix_norm > T{0.5}) {
+                matrix_norm /= T{2};
+                ++squarings;
+            }
+
+            T scale = T{1};
+            for (size_t i = 0; i < squarings; ++i)
+                scale /= T{2};
+            Matrix scaled(rows, cols);
+            for (size_t i = 0; i < data.size(); ++i)
+                scaled.data[i] = data[i] * scale;
+
+            Matrix result = identity(rows);
+            Matrix term = identity(rows);
+            for (size_t k = 1; k <= terms; ++k) {
+                term = term * scaled;
+                term /= static_cast<T>(k);
+                static_cast<void>(result += term);
+                if (term.norm_frobenius() <=
+                    std::numeric_limits<T>::epsilon()
+                    * result.norm_frobenius())
+                    break;
+            }
+
+            for (size_t i = 0; i < squarings; ++i)
+                result = result * result;
+            return result;
+        }
+
+        [[nodiscard]] constexpr Matrix matrix_logarithm() const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Matrix logarithm requires a square matrix");
+            if (!is_symmetric())
+                throw std::invalid_argument("Matrix logarithm requires a symmetric positive-definite matrix");
+
+            auto [eigenvalues, eigenvectors] = symmetric_eigen();
+            Matrix result(rows, cols);
+            for (size_t i = 0; i < rows; ++i) {
+                if (!(eigenvalues[i] > T{0}) || !std::isfinite(eigenvalues[i]))
+                    throw std::runtime_error("Matrix logarithm requires positive eigenvalues");
+            }
+
+            Matrix log_diagonal(rows, cols);
+            for (size_t i = 0; i < rows; ++i)
+                log_diagonal(i, i) = std::log(eigenvalues[i]);
+            result = eigenvectors * log_diagonal * eigenvectors.transpose();
+            return result;
+        }
+
+        [[nodiscard]] constexpr Matrix square_root() const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Matrix square root requires a square matrix");
+            if (!is_symmetric())
+                throw std::invalid_argument("Matrix square root requires a symmetric positive-definite matrix");
+
+            auto [eigenvalues, eigenvectors] = symmetric_eigen();
+            Matrix root_diagonal(rows, cols);
+            for (size_t i = 0; i < rows; ++i) {
+                if (!(eigenvalues[i] >= T{0}) || !std::isfinite(eigenvalues[i]))
+                    throw std::runtime_error("Matrix square root requires non-negative eigenvalues");
+                root_diagonal(i, i) = std::sqrt(eigenvalues[i]);
+            }
+            return eigenvectors * root_diagonal * eigenvectors.transpose();
+        }
+
+        [[nodiscard]] constexpr Matrix matrix_power(size_t exponent) const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Matrix power requires a square matrix");
+            if (exponent == 0) return identity(rows);
+
+            Matrix result = identity(rows);
+            Matrix base = *this;
+            while (exponent > 0) {
+                if (exponent & 1) result = result * base;
+                exponent >>= 1;
+                if (exponent > 0) base = base * base;
+            }
+            return result;
+        }
+
+        [[nodiscard]] constexpr std::pair<Matrix, Matrix> polar() const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Polar decomposition requires a square matrix");
+            if (rows == 0)
+                throw std::invalid_argument("Polar decomposition requires a non-empty matrix");
+            auto [left_vectors, singular_values, right_vectors] = svd();
+            if (singular_values.empty())
+                throw std::runtime_error("Polar decomposition failed");
+
+            Matrix unitary = left_vectors * right_vectors;
+
+            Matrix hermitian(cols, cols);
+            for (size_t i = 0; i < cols; ++i) {
+                for (size_t j = 0; j < cols; ++j) {
+                    for (size_t k = 0; k < singular_values.size(); ++k) {
+                        hermitian(i, j) += right_vectors(k, i)
+                                         * singular_values[k]
+                                         * right_vectors(k, j);
+                    }
+                }
+            }
+            return {std::move(unitary), std::move(hermitian)};
+        }
+
+        [[nodiscard]] constexpr std::pair<std::vector<T>, Matrix>
+        generalized_symmetric_eigen(const Matrix &B) const
+            requires std::floating_point<T>
+        {
+            if (rows != cols)
+                throw std::invalid_argument("Generalized eigen decomposition requires a square matrix");
+            if (B.rows != rows || B.cols != cols)
+                throw std::invalid_argument("Generalized eigen decomposition dimension mismatch");
+            if (!is_symmetric())
+                throw std::invalid_argument("Generalized eigen decomposition requires a symmetric A");
+            if (!B.is_positive_definite())
+                throw std::invalid_argument("Generalized eigen decomposition requires positive-definite B");
+
+            Matrix lower = B.cholesky();
+            Matrix lower_inverse = lower.inverse();
+            Matrix transformed =
+                lower_inverse * (*this) * lower_inverse.transpose();
+            if (!transformed.is_symmetric())
+                throw std::runtime_error("Generalized eigen transformation failed");
+
+            auto [eigenvalues, transformed_vectors] = transformed.symmetric_eigen();
+            Matrix eigenvectors(cols, cols);
+            eigenvectors = lower_inverse.transpose() * transformed_vectors;
+            return {std::move(eigenvalues), std::move(eigenvectors)};
+        }
+
+        [[nodiscard]] constexpr std::tuple<Matrix, std::vector<T>, Matrix, size_t>
+        rank_revealing(T relative_threshold = T{0}) const
+            requires std::floating_point<T>
+        {
+            auto [left_vectors, singular_values, right_vectors] = svd();
+            if (singular_values.empty())
+                return {std::move(left_vectors),
+                        std::move(singular_values),
+                        std::move(right_vectors),
+                        0};
+
+            if (relative_threshold < T{0})
+                throw std::invalid_argument("Relative threshold must be non-negative");
+            if (relative_threshold == T{0}) {
+                relative_threshold = std::numeric_limits<T>::epsilon()
+                                   * static_cast<T>(std::max(rows, cols)) * T{8};
+            }
+            const T largest = singular_values.front();
+            size_t numerical_rank = 0;
+            for (const auto value : singular_values)
+                if (value > relative_threshold * largest) ++numerical_rank;
+            return {std::move(left_vectors),
+                    std::move(singular_values),
+                    std::move(right_vectors),
+                    numerical_rank};
+        }
+
         [[nodiscard]] constexpr T condition_number() const
             requires std::floating_point<T>
         {

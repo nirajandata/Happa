@@ -319,6 +319,68 @@ namespace happa::test {
         }
         assert(rejected_non_symmetric);
 
+        Matrix<double> exponential_input = {{0, 1}, {0, 0}};
+        auto exponential = exponential_input.matrix_exponential();
+        assert(is_near(exponential(0, 0), 1.0));
+        assert(is_near(exponential(0, 1), 1.0));
+        assert(is_near(exponential(1, 0), 0.0));
+        assert(is_near(exponential(1, 1), 1.0));
+
+        Matrix<double> logarithm_input = {{2, 0}, {0, 3}};
+        auto logarithm = logarithm_input.matrix_logarithm();
+        assert(is_near(logarithm(0, 0), std::log(2.0)));
+        assert(is_near(logarithm(1, 1), std::log(3.0)));
+        assert(is_near(logarithm(0, 1), 0.0));
+        assert(is_near(logarithm(1, 0), 0.0));
+
+        Matrix<double> power_input = {{1, 1}, {0, 1}};
+        auto power_four = power_input.matrix_power(4);
+        assert(is_near(power_four(0, 0), 1.0));
+        assert(is_near(power_four(0, 1), 4.0));
+        assert(is_near(power_four(1, 0), 0.0));
+        assert(is_near(power_four(1, 1), 1.0));
+
+        Matrix<double> square_root_input = {{4, 0}, {0, 9}};
+        auto square_root = square_root_input.square_root();
+        assert(is_near(square_root(0, 0), 2.0));
+        assert(is_near(square_root(1, 1), 3.0));
+        auto square_root_reconstruction = square_root * square_root;
+        for (size_t i = 0; i < square_root_input.data.size(); ++i)
+            assert(is_near(square_root_reconstruction.data[i], square_root_input.data[i]));
+
+        Matrix<double> polar_input = {{1, 2}, {3, 4}};
+        auto [polar_unitary, polar_positive] = polar_input.polar();
+        auto polar_reconstruction = polar_unitary * polar_positive;
+        for (size_t i = 0; i < polar_input.data.size(); ++i)
+            assert(is_near(polar_reconstruction.data[i], polar_input.data[i]));
+        auto polar_orthogonality =
+            polar_unitary.transpose() * polar_unitary;
+        auto polar_identity = Matrix<double>::identity(2);
+        for (size_t i = 0; i < polar_identity.data.size(); ++i)
+            assert(is_near(polar_orthogonality.data[i], polar_identity.data[i]));
+
+        Matrix<double> generalized_a = {{5, 2}, {2, 2}};
+        Matrix<double> generalized_b = {{2, 0}, {0, 1}};
+        auto [generalized_values, generalized_vectors] =
+            generalized_a.generalized_symmetric_eigen(generalized_b);
+        for (size_t column = 0; column < generalized_vectors.cols; ++column) {
+            Matrix<double> eigenvector_column(2, 1);
+            for (size_t row = 0; row < 2; ++row)
+                eigenvector_column(row, 0) = generalized_vectors(row, column);
+            auto left = generalized_a * eigenvector_column;
+            auto right = generalized_b * eigenvector_column;
+            for (size_t row = 0; row < 2; ++row)
+                assert(is_near(left(row, 0),
+                               generalized_values[column] * right(row, 0)));
+        }
+
+        auto [revealing_u, revealing_s, revealing_vt, revealing_rank] =
+            rank_deficient_svd_input.rank_revealing();
+        assert(revealing_rank == 1);
+        assert(revealing_s.size() == 2);
+        assert(revealing_u.rows == 3 && revealing_vt.cols == 2);
+        std::println("[PASS] Matrix exponential, logarithm, polar and generalized eigen checks correct.");
+
         Matrix<double> M1 = {{1, 2}, {3, 4}};
         Matrix<double> M2 = {{5, 6}, {7, 8}};
         Matrix<double> C = M1 * M2;
