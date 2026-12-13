@@ -4,3 +4,4 @@ export import "Happa/Error.hpp";
 export import "Happa/Matrix.hpp";
 export import "Happa/Vector.hpp";
 export import "Happa/SparseMatrix.hpp";
+export import "Happa/Signal.hpp";

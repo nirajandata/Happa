@@ -43,12 +43,21 @@ if(HAPPA_BUILD_BENCHMARKS)
     add_executable(Happa_Benchmark benchmark/benchmark_matrix.cpp)
     add_executable(happa_vector_bench benchmark/benchmark_vector.cpp)
     add_executable(Happa_Numerics_Benchmark benchmark/benchmark_numerics.cpp)
-    foreach(target IN ITEMS Happa_Benchmark happa_vector_bench Happa_Numerics_Benchmark)
+    add_executable(Happa_Signal_Benchmark benchmark/benchmark_signal.cpp)
+    foreach(target IN ITEMS
+            Happa_Benchmark
+            happa_vector_bench
+            Happa_Numerics_Benchmark
+            Happa_Signal_Benchmark)
         target_link_libraries(${target} PRIVATE happa benchmark::benchmark benchmark::benchmark_main)
     endforeach()
 
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        foreach(target IN ITEMS Happa_Benchmark happa_vector_bench Happa_Numerics_Benchmark)
+        foreach(target IN ITEMS
+                Happa_Benchmark
+                happa_vector_bench
+                Happa_Numerics_Benchmark
+                Happa_Signal_Benchmark)
             target_compile_options(${target} PRIVATE -O3)
         endforeach()
     endif()
