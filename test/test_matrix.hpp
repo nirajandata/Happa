@@ -36,6 +36,19 @@ namespace happa::test {
         Matrix<double> A = {{2.0, 1.0}, {1.0, 3.0}};
         Matrix<double> B = {{5.0}, {10.0}};
 
+        Matrix<double> validation_matrix = {{1.0, 2.0}, {3.0, 4.0}};
+        assert(validation_matrix.norm_1() == 6.0);
+        assert(validation_matrix.norm_infinity() == 7.0);
+        assert(is_near(validation_matrix.norm_frobenius(), std::sqrt(30.0)));
+        assert(validation_matrix.is_symmetric() == false);
+        assert(A.is_symmetric());
+        assert(A.is_positive_definite());
+        assert(A.is_full_rank());
+        assert(validation_matrix.rank() == 2);
+        assert(validation_matrix.nullity() == 0);
+        assert(validation_matrix.trace() == 5.0);
+        std::println("[PASS] Norm, rank and matrix-property checks correct.");
+
         auto X = A.solve(B);
         assert(is_near(X(0, 0), 1.0));
         assert(is_near(X(1, 0), 3.0));
@@ -233,6 +246,17 @@ namespace happa::test {
         }
         assert(rejected_rank_deficient);
         assert(std::isinf(Matrix<double>{{1, 2}, {2, 4}}.condition_number()));
+        assert(Matrix<double>{{1, 2}, {2, 4}, {3, 6}}.rank() == 1);
+        assert(Matrix<double>{{1, 2}, {2, 4}, {3, 6}}.nullity() == 1);
+        assert(Matrix<double>{{1, 2}, {2, 4}, {3, 6}}.is_full_rank() == false);
+
+        Matrix<double> residual_solution = {{1.0}, {2.0}};
+        Matrix<double> residual_rhs = A * residual_solution;
+        auto residual_matrix = A.residual(residual_solution, residual_rhs);
+        for (const auto value : residual_matrix.data)
+            assert(is_near(value, 0.0));
+        assert(A.relative_residual(residual_solution, residual_rhs) < 1e-15);
+        std::println("[PASS] Residual and backward-error validation correct.");
 
         Matrix<double> wide = {{1, 2, 3, 4}, {5, 6, 7, 8}};
         auto [wide_q, wide_r] = wide.qr();

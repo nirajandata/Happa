@@ -95,6 +95,19 @@ void BM_MatrixConditionNumber(benchmark::State& state) {
     state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(size * size * size));
 }
 
+void BM_MatrixValidation(benchmark::State& state) {
+    const auto size = static_cast<std::size_t>(state.range(0));
+    const auto matrix = make_dense_matrix(size);
+    for (auto _ : state) {
+        benchmark::DoNotOptimize(matrix.norm_frobenius());
+        benchmark::DoNotOptimize(matrix.norm_1());
+        benchmark::DoNotOptimize(matrix.norm_infinity());
+        benchmark::DoNotOptimize(matrix.rank());
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(size * size));
+}
+
 void BM_MatrixPseudoinverse(benchmark::State& state) {
     const auto size = static_cast<std::size_t>(state.range(0));
     const auto matrix = make_dense_matrix(size);
@@ -147,6 +160,7 @@ BENCHMARK(BM_MatrixEigen)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
 BENCHMARK(BM_MatrixSVD)->Arg(8)->Arg(16)->Arg(32)->Arg(64);
 BENCHMARK(BM_MatrixConditionNumber)->Arg(8)->Arg(16)->Arg(32)->Arg(64);
 BENCHMARK(BM_MatrixPseudoinverse)->Arg(8)->Arg(16)->Arg(32)->Arg(64);
+BENCHMARK(BM_MatrixValidation)->Arg(8)->Arg(16)->Arg(32)->Arg(64);
 BENCHMARK(BM_SparseMatrixVector)->Arg(1024)->Arg(16384)->Arg(262144);
 BENCHMARK(BM_SparseMatrixMultiply)->Arg(1024)->Arg(16384);
 BENCHMARK(BM_SparseConjugateGradient)->Arg(128)->Arg(512)->Arg(2048);

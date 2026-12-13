@@ -125,6 +125,136 @@ namespace happa {
             return std::ranges::fold_left(diagonal, T{0}, std::plus<T>());
         }
 
+        [[nodiscard]] constexpr T norm_1() const {
+            T result{};
+            for (size_t j = 0; j < cols; ++j) {
+                T column_sum{};
+                for (size_t i = 0; i < rows; ++i)
+                    column_sum += std::abs((*this)(i, j));
+                result = std::max(result, column_sum);
+            }
+            return result;
+        }
+
+        [[nodiscard]] constexpr T norm_infinity() const {
+            T result{};
+            for (size_t i = 0; i < rows; ++i) {
+                T row_sum{};
+                for (size_t j = 0; j < cols; ++j)
+                    row_sum += std::abs((*this)(i, j));
+                result = std::max(result, row_sum);
+            }
+            return result;
+        }
+
+        [[nodiscard]] constexpr T norm_frobenius() const
+            requires std::floating_point<T>
+        {
+            T result{};
+            for (const auto value : data)
+                result = std::hypot(result, value);
+            return result;
+        }
+
+        [[nodiscard]] constexpr bool is_symmetric(
+            T tolerance = T{0}
+        ) const requires std::floating_point<T> {
+            if (rows != cols) return false;
+            if (tolerance < T{0})
+                throw std::invalid_argument("Tolerance must be non-negative");
+            T scale{};
+            for (const auto value : data) {
+                if (!std::isfinite(value)) return false;
+                scale = std::max(scale, std::abs(value));
+            }
+            if (tolerance == T{0}) {
+                tolerance = std::numeric_limits<T>::epsilon()
+                          * scale * static_cast<T>(rows) * T{8};
+            }
+            for (size_t i = 0; i < rows; ++i)
+                for (size_t j = i + 1; j < cols; ++j)
+                    if (std::abs((*this)(i, j) - (*this)(j, i)) > tolerance)
+                        return false;
+            return true;
+        }
+
+        [[nodiscard]] constexpr bool is_positive_definite() const
+            requires std::floating_point<T>
+        {
+            if (rows != cols) return false;
+            try {
+                static_cast<void>(cholesky());
+                return true;
+            } catch (const std::exception&) {
+                return false;
+            }
+        }
+
+        [[nodiscard]] constexpr size_t rank(
+            T relative_threshold = T{0}
+        ) const requires std::floating_point<T> {
+            if (rows == 0 || cols == 0) return 0;
+            if (relative_threshold < T{0})
+                throw std::invalid_argument("Relative threshold must be non-negative");
+
+            const auto decomposition = svd();
+            const auto& singular_values = std::get<1>(decomposition);
+            if (singular_values.empty()) return 0;
+            if (relative_threshold == T{0}) {
+                relative_threshold = std::numeric_limits<T>::epsilon()
+                                   * static_cast<T>(std::max(rows, cols)) * T{8};
+            }
+            const T largest = singular_values.front();
+            size_t result{};
+            for (const auto value : singular_values)
+                if (value > relative_threshold * largest) ++result;
+            return result;
+        }
+
+        [[nodiscard]] constexpr size_t nullity(
+            T relative_threshold = T{0}
+        ) const requires std::floating_point<T> {
+            return cols - rank(relative_threshold);
+        }
+
+        [[nodiscard]] constexpr bool is_full_rank(
+            T relative_threshold = T{0}
+        ) const requires std::floating_point<T> {
+            return rank(relative_threshold) == std::min(rows, cols);
+        }
+
+        [[nodiscard]] constexpr Matrix residual(
+            const Matrix &solution,
+            const Matrix &right_hand_side
+        ) const requires std::floating_point<T> {
+            if (solution.rows != cols)
+                throw std::invalid_argument("Solution dimension mismatch");
+            if (right_hand_side.rows != rows)
+                throw std::invalid_argument("Right-hand side row mismatch");
+            if (solution.cols != right_hand_side.cols)
+                throw std::invalid_argument("Solution and right-hand side column mismatch");
+            return (*this) * solution - right_hand_side;
+        }
+
+        [[nodiscard]] constexpr T relative_residual(
+            const Matrix &solution,
+            const Matrix &right_hand_side
+        ) const requires std::floating_point<T> {
+            if (solution.rows != cols)
+                throw std::invalid_argument("Solution dimension mismatch");
+            if (right_hand_side.rows != rows)
+                throw std::invalid_argument("Right-hand side row mismatch");
+            if (solution.cols != right_hand_side.cols)
+                throw std::invalid_argument("Solution and right-hand side column mismatch");
+
+            const Matrix residual_matrix = residual(solution, right_hand_side);
+            const T denominator =
+                norm_frobenius() * solution.norm_frobenius()
+                + right_hand_side.norm_frobenius();
+            if (denominator == T{0}) return residual_matrix.norm_frobenius();
+            return residual_matrix.norm_frobenius() / denominator;
+        }
+
         [[nodiscard]] constexpr Matrix inverse() const {
             return this->solve(Matrix::identity(rows));
         }
