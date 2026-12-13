@@ -2,6 +2,7 @@
 // Created by nirakira on 1/16/26.
 //
 #pragma once
+#ifndef HAPPA_MODULE_INTERFACE
 #include <vector>
 #include <ranges>
 #include <format>
@@ -17,6 +18,7 @@
 #include <thread>
 #include <initializer_list>
 #include "Happa/Error.hpp"
+#endif
 
 namespace happa {
     template<typename T>
@@ -1371,7 +1373,7 @@ namespace happa {
             }
 
             for (size_t j = 0; j < B.cols; ++j) {
-                for (ssize_t i =  n - 1; i >= 0; --i) {
+                for (std::ptrdiff_t i =  static_cast<std::ptrdiff_t>(n) - 1; i >= 0; --i) {
                     for (size_t k = i + 1; k < n; ++k) {
                         X(i, j) -= LU(i, k) * X(k, j);
                     }

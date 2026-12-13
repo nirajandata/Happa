@@ -1,8 +1,10 @@
 #pragma once
 
+#ifndef HAPPA_MODULE_INTERFACE
 #include <cstddef>
 #include <immintrin.h>
 #include <cpuid.h>
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
 #define HAPPA_TARGET_AVX2 __attribute__((target("avx2,fma")))

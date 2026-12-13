@@ -11,7 +11,7 @@ find_package(Threads REQUIRED)
 
 option(HAPPA_BUILD_TESTS "Build Happa tests" ON)
 option(HAPPA_BUILD_BENCHMARKS "Build Happa benchmarks" ON)
-option(HAPPA_BUILD_EXAMPLES "Build Happa examples" ON)
+option(HAPPA_BUILD_EXAMPLES "Build Happa header compatibility examples" OFF)
 
 add_library(happa INTERFACE)
 add_library(Happa::Happa ALIAS happa)
@@ -52,13 +52,6 @@ if(HAPPA_BUILD_BENCHMARKS)
             target_compile_options(${target} PRIVATE -O3)
         endforeach()
     endif()
-endif()
-
-if(HAPPA_BUILD_EXAMPLES)
-    add_executable(happa_matrix_example examples/matrix_factorization.cpp)
-    add_executable(happa_sparse_example examples/sparse_solver.cpp)
-    target_link_libraries(happa_matrix_example PRIVATE happa)
-    target_link_libraries(happa_sparse_example PRIVATE happa)
 endif()
 
 install(TARGETS happa EXPORT HappaTargets)

@@ -28,7 +28,7 @@ See `docs/api.md` and `examples/` for API and solver usage.
 
 ### C++ named module
 
-GCC 16 can build the experimental module interface after precompiling public headers:
+GCC 16 can build the experimental `.cpp` module interface after precompiling public headers:
 
 ```sh
 CXX=g++ scripts/build_module.sh build-module
@@ -37,7 +37,8 @@ CXX=g++ scripts/build_module.sh build-module
 ##  Quick Start
 
 ```cpp
-#include <happa/Matrix.hpp>
+import happa;
+
 #include <iostream>
 
 int main() {

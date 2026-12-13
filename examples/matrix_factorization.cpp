@@ -1,4 +1,5 @@
-#include <Happa/Matrix.hpp>
+import happa;
+
 #include <iostream>
 
 int main() {

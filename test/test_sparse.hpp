@@ -139,3 +139,4 @@ inline void test_sparse_matrix() {
 }
 
 }
+ #include "Happa/SparseMatrix.hpp"

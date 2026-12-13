@@ -70,3 +70,4 @@ void test_vector() {
 
     std::println("All vector tests passed.");
 }
+ #include "Happa/Vector.hpp"

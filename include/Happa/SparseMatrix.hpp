@@ -1,5 +1,6 @@
 #pragma once
 
+#ifndef HAPPA_MODULE_INTERFACE
 #include "Happa/Matrix.hpp"
 #include "Happa/Error.hpp"
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#endif
 
 namespace happa {
 

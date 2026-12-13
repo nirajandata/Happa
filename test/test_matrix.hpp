@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Happa/Matrix.hpp"
 #include <cassert>
 #include <chrono>
 #include <iostream>
@@ -8,7 +9,6 @@
 #include <random>
 #include <vector>
 #include <numeric>
-#include "Happa/Matrix.hpp"
 
 namespace happa::test {
 
@@ -516,3 +516,4 @@ namespace happa::test {
         std::println("All tests completed.");
     }
 }
+ #include "Happa/Matrix.hpp"

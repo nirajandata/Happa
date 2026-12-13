@@ -3,6 +3,7 @@
 //
 
 #pragma once
+#ifndef HAPPA_MODULE_INTERFACE
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <type_traits>
 #include <utility>
 #include "Happa/Simd.hpp"
+#endif
 
 namespace happa {
 

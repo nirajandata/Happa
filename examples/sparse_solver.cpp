@@ -1,4 +1,5 @@
-#include <Happa/SparseMatrix.hpp>
+import happa;
+
 #include <iostream>
 #include <vector>
 

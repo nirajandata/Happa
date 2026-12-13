@@ -1,7 +1,7 @@
 #include <benchmark/benchmark.h>
+#include "Happa/Matrix.hpp"
 #include <random>
 #include <cstdint>
-#include "Happa/Matrix.hpp"
 
 template <class Func>
 void RunMatrixMultiplication(benchmark::State& state, Func func) {

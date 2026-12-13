@@ -3,6 +3,8 @@
 ## Dense matrices
 
 ```cpp
+import happa;
+
 happa::Matrix<double> A = {{2.0, 1.0}, {1.0, 3.0}};
 happa::Matrix<double> B = {{5.0}, {10.0}};
 auto X = A.solve(B);
@@ -22,6 +24,8 @@ Floating-point decompositions reject non-finite input. Factorization and solver 
 ## Sparse matrices
 
 ```cpp
+import happa;
+
 happa::SparseMatrix<double> A(dense_matrix);
 auto CG = A.solve_preconditioned_conjugate_gradient(rhs);
 auto BiCGSTAB = A.solve_bicgstab(rhs);
