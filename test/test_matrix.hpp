@@ -204,6 +204,7 @@ namespace happa::test {
             rejected_rank_deficient = true;
         }
         assert(rejected_rank_deficient);
+        assert(std::isinf(Matrix<double>{{1, 2}, {2, 4}}.condition_number()));
 
         Matrix<double> wide = {{1, 2, 3, 4}, {5, 6, 7, 8}};
         auto [wide_q, wide_r] = wide.qr();
@@ -234,6 +235,7 @@ namespace happa::test {
             assert(is_near(value, 0.0));
 
         Matrix<double> ill_conditioned_spd = {{1e-4, 0}, {0, 1e4}};
+        assert(is_near(ill_conditioned_spd.condition_number(), 1e8, 1e-3));
         Matrix<double> ill_conditioned_solution = {{3}, {-2}};
         auto ill_conditioned_rhs = ill_conditioned_spd * ill_conditioned_solution;
         auto ill_conditioned_result = ill_conditioned_spd.solve_cholesky(ill_conditioned_rhs);
@@ -296,6 +298,10 @@ namespace happa::test {
 
         assert(S1.multiply_standard(S2) == S1.strassen(S2));
         assert(S1.multiply_standard(S2) == S1.tiled_multiply(S2));
+        Matrix<double> parallel_a = {{1, 2, 3}, {4, 5, 6}};
+        Matrix<double> parallel_b = {{7, 8}, {9, 10}, {11, 12}};
+        assert(parallel_a.multiply_parallel(parallel_b, 2) == parallel_a.tiled_multiply(parallel_b));
+        assert(parallel_a.multiply_parallel(parallel_b) == parallel_a.tiled_multiply(parallel_b));
 
         std::println("[PASS] All multiplication variants yield identical results.");
 

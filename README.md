@@ -45,11 +45,15 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Dense factorizations include Householder QR (`A = Q * R`) and Cholesky (`A = L * L.transpose()` for symmetric positive-definite matrices).
 - `solve_cholesky(B)` handles SPD systems; `least_squares(B)` uses QR for overdetermined systems and rejects rank-deficient inputs.
 - Symmetric matrices support Jacobi eigenvalue/eigenvector decomposition; dense matrices support economy SVD with descending singular values.
-- `SparseMatrix<T>` stores CSR data, supports sparse-vector and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
+- `condition_number()` estimates the 2-norm condition number from singular values.
+- `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3 -march=native`.
+- `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
 
 ```cpp
 auto [eigenvalues, eigenvectors] = A.symmetric_eigen();
 auto [U, singular_values, Vt] = A.svd();
+double condition = A.condition_number();
+auto parallel_product = A.multiply_parallel(B);
 
 happa::SparseMatrix<double> sparse(A);
 auto result = sparse.solve_conjugate_gradient(rhs);
@@ -57,19 +61,21 @@ auto result = sparse.solve_conjugate_gradient(rhs);
 
 The eigen and SVD methods require floating-point matrix elements. Sparse conjugate gradient requires a symmetric positive-definite matrix and throws if its iteration limit is reached.
 
-### Vector benchmarks
+### Benchmarks
 
-Build the optimized x86 vector benchmarks with GCC:
+Build the optimized x86 benchmarks with GCC:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target happa_vector_bench
+cmake --build build --target happa_vector_bench Happa_Benchmark Happa_Numerics_Benchmark
 ./build/happa_vector_bench --benchmark_filter='BM_Vector(Expression|FusedLoop|TwoPass)'
+./build/Happa_Benchmark
+./build/Happa_Numerics_Benchmark
 ```
 
-The expression benchmark is compared with a fused loop and a two-pass implementation. To collect hardware counters on Linux:
+The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. To collect hardware counters on Linux:
 
 ```sh
 perf stat -e cycles,instructions,branches,branch-misses,cache-misses \
-  ./build/happa_vector_bench --benchmark_filter='BM_VectorExpression/262144$'
+  ./build/Happa_Numerics_Benchmark --benchmark_filter='BM_SparseConjugateGradient/2048$'
 ```

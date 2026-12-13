@@ -126,6 +126,80 @@ public:
         return result;
     }
 
+    [[nodiscard]] SparseMatrix multiply(const SparseMatrix& other) const {
+        if (cols != other.rows)
+            throw std::invalid_argument("Dimension mismatch with sparse matrix");
+
+        std::vector<T> accumulated(other.cols, T{0});
+        std::vector<std::size_t> marked(other.cols, std::numeric_limits<std::size_t>::max());
+        std::vector<std::size_t> touched;
+        std::vector<Triplet> entries;
+
+        for (std::size_t i = 0; i < rows; ++i) {
+            touched.clear();
+            for (std::size_t left = row_offsets_[i]; left < row_offsets_[i + 1]; ++left) {
+                const auto k = column_indices_[left];
+                for (std::size_t right = other.row_offsets_[k];
+                     right < other.row_offsets_[k + 1]; ++right) {
+                    const auto column = other.column_indices_[right];
+                    if (marked[column] != i) {
+                        marked[column] = i;
+                        accumulated[column] = T{0};
+                        touched.push_back(column);
+                    }
+                    accumulated[column] += values_[left] * other.values_[right];
+                }
+            }
+
+            std::ranges::sort(touched);
+            for (const auto column : touched) {
+                if (accumulated[column] != T{0})
+                    entries.push_back({i, column, accumulated[column]});
+            }
+        }
+
+        return SparseMatrix(rows, other.cols, std::move(entries));
+    }
+
+    [[nodiscard]] SparseMatrix transpose() const {
+        std::vector<std::size_t> transposed_offsets(cols + 1, 0);
+        for (const auto column : column_indices_)
+            ++transposed_offsets[column + 1];
+        std::partial_sum(
+            transposed_offsets.begin(),
+            transposed_offsets.end(),
+            transposed_offsets.begin()
+        );
+
+        auto next = transposed_offsets;
+        std::vector<std::size_t> transposed_columns(values_.size());
+        std::vector<T> transposed_values(values_.size());
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                const auto transposed_row = column_indices_[index];
+                const auto destination = next[transposed_row]++;
+                transposed_columns[destination] = i;
+                transposed_values[destination] = values_[index];
+            }
+        }
+
+        return SparseMatrix(
+            cols,
+            rows,
+            std::move(transposed_offsets),
+            std::move(transposed_columns),
+            std::move(transposed_values)
+        );
+    }
+
+    [[nodiscard]] SparseMatrix operator+(const SparseMatrix& other) const {
+        return combine(other, false);
+    }
+
+    [[nodiscard]] SparseMatrix operator-(const SparseMatrix& other) const {
+        return combine(other, true);
+    }
+
     [[nodiscard]] Matrix<T> to_dense() const {
         Matrix<T> result(rows, cols);
         for (std::size_t i = 0; i < rows; ++i) {
@@ -222,6 +296,56 @@ public:
     std::size_t cols{};
 
 private:
+    SparseMatrix(
+        std::size_t row_count,
+        std::size_t column_count,
+        std::vector<std::size_t> row_offsets,
+        std::vector<std::size_t> column_indices,
+        std::vector<T> values
+    )
+        : rows(row_count),
+          cols(column_count),
+          row_offsets_(std::move(row_offsets)),
+          column_indices_(std::move(column_indices)),
+          values_(std::move(values)) {}
+
+    [[nodiscard]] SparseMatrix combine(const SparseMatrix& other, bool subtract) const {
+        if (rows != other.rows || cols != other.cols)
+            throw std::invalid_argument("Sparse matrix dimensions differ");
+
+        std::vector<Triplet> entries;
+        entries.reserve(nnz() + other.nnz());
+        for (std::size_t row = 0; row < rows; ++row) {
+            auto left = row_offsets_[row];
+            auto right = other.row_offsets_[row];
+            while (left < row_offsets_[row + 1] || right < other.row_offsets_[row + 1]) {
+                if (right == other.row_offsets_[row + 1] ||
+                    (left < row_offsets_[row + 1] &&
+                     column_indices_[left] < other.column_indices_[right])) {
+                    entries.push_back({row, column_indices_[left], values_[left]});
+                    ++left;
+                } else if (left == row_offsets_[row + 1] ||
+                           other.column_indices_[right] < column_indices_[left]) {
+                    entries.push_back({
+                        row,
+                        other.column_indices_[right],
+                        subtract ? T{0} - other.values_[right] : other.values_[right]
+                    });
+                    ++right;
+                } else {
+                    const T value = subtract
+                                  ? values_[left] - other.values_[right]
+                                  : values_[left] + other.values_[right];
+                    if (value != T{0})
+                        entries.push_back({row, column_indices_[left], value});
+                    ++left;
+                    ++right;
+                }
+            }
+        }
+        return SparseMatrix(rows, cols, std::move(entries));
+    }
+
     std::vector<std::size_t> row_offsets_;
     std::vector<std::size_t> column_indices_;
     std::vector<T> values_;
@@ -229,6 +353,11 @@ private:
 
 template<MatrixElement T>
 [[nodiscard]] Matrix<T> operator*(const SparseMatrix<T>& lhs, const Matrix<T>& rhs) {
+    return lhs.multiply(rhs);
+}
+
+template<MatrixElement T>
+[[nodiscard]] SparseMatrix<T> operator*(const SparseMatrix<T>& lhs, const SparseMatrix<T>& rhs) {
     return lhs.multiply(rhs);
 }
 

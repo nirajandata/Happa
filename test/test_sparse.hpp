@@ -26,6 +26,15 @@ inline void test_sparse_matrix() {
     assert(sparse(2, 1) == 1.0);
     assert(sparse.to_dense() == dense);
 
+    const auto sparse_sum = sparse + sparse;
+    const auto sparse_difference = sparse_sum - sparse;
+    const auto sparse_transpose = sparse.transpose();
+    const auto sparse_square = sparse * sparse;
+    assert(sparse_sum.to_dense() == dense + dense);
+    assert(sparse_difference.to_dense() == dense);
+    assert(sparse_transpose.to_dense() == dense.transpose());
+    assert(sparse_square.to_dense() == dense * dense);
+
     Matrix<double> rhs_matrix = {{1, 2}, {3, 4}, {5, 6}};
     auto sparse_dense_product = sparse * rhs_matrix;
     auto dense_product = dense * rhs_matrix;

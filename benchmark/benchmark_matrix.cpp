@@ -1,5 +1,6 @@
 #include <benchmark/benchmark.h>
 #include <random>
+#include <cstdint>
 #include "Happa/Matrix.hpp"
 
 template <class Func>
@@ -17,6 +18,10 @@ void RunMatrixMultiplication(benchmark::State& state, Func func) {
         benchmark::DoNotOptimize(C);
         benchmark::ClobberMemory();
     }
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(N * N * N));
+    state.SetBytesProcessed(
+        state.iterations() * static_cast<std::int64_t>(N * N * sizeof(double) * 3)
+    );
 }
 
 static void BM_MultiplyStandard(benchmark::State& state) {
@@ -37,8 +42,15 @@ static void BM_MultiplyStrassen(benchmark::State& state) {
     });
 }
 
+static void BM_MultiplyParallel(benchmark::State& state) {
+    RunMatrixMultiplication(state, [](const auto& a, const auto& b) {
+        return a.multiply_parallel(b);
+    });
+}
+
 BENCHMARK(BM_MultiplyStandard)->Arg(128)->Arg(256)->Arg(512);
 BENCHMARK(BM_MultiplyTiled)->Arg(128)->Arg(256)->Arg(512);
 BENCHMARK(BM_MultiplyStrassen)->Arg(128)->Arg(256)->Arg(512);
+BENCHMARK(BM_MultiplyParallel)->Arg(128)->Arg(256)->Arg(512);
 
 BENCHMARK_MAIN();

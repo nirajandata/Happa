@@ -14,6 +14,7 @@
 #include <utility>
 #include <tuple>
 #include <numeric>
+#include <thread>
 
 namespace happa {
     template<typename T>
@@ -187,6 +188,44 @@ namespace happa {
                     }
                 }
             }
+            return result;
+        }
+
+        [[nodiscard]] Matrix multiply_parallel(
+            const Matrix& other,
+            size_t worker_count = 0
+        ) const requires std::floating_point<T> {
+            if (cols != other.rows)
+                throw std::invalid_argument("Dimension mismatch");
+            if (rows == 0 || other.cols == 0 || cols == 0)
+                return Matrix(rows, other.cols);
+
+            if (worker_count == 0)
+                worker_count = std::max<size_t>(1, std::thread::hardware_concurrency());
+            worker_count = std::min(worker_count, rows);
+
+            Matrix result(rows, other.cols);
+            std::vector<std::jthread> workers;
+            workers.reserve(worker_count);
+            const size_t row_chunk = rows / worker_count + (rows % worker_count != 0);
+
+            for (size_t worker = 0; worker < worker_count; ++worker) {
+                const size_t row_start = worker * row_chunk;
+                const size_t row_end = row_start + std::min(row_chunk, rows - row_start);
+                workers.emplace_back([&, row_start, row_end] {
+                    for (size_t i = row_start; i < row_end; ++i) {
+                        for (size_t k = 0; k < cols; ++k) {
+                            const T value = (*this)(i, k);
+                            if (value == T{0}) continue;
+                            for (size_t j = 0; j < other.cols; ++j)
+                                result(i, j) += value * other(k, j);
+                        }
+                    }
+                });
+            }
+
+            for (auto& worker : workers)
+                worker.join();
             return result;
         }
 
@@ -626,6 +665,23 @@ namespace happa {
                 std::move(singular_values),
                 std::move(transposed_right_vectors)
             };
+        }
+
+        [[nodiscard]] constexpr T condition_number() const
+            requires std::floating_point<T>
+        {
+            if (rows == 0 || cols == 0)
+                throw std::invalid_argument("Condition number requires a non-empty matrix");
+
+            const auto decomposition = svd();
+            const auto& singular_values = std::get<1>(decomposition);
+            const T largest = singular_values.front();
+            const T smallest = singular_values.back();
+            const T tolerance = std::numeric_limits<T>::epsilon()
+                              * static_cast<T>(std::max(rows, cols)) * largest * T{8};
+            if (smallest <= tolerance)
+                return std::numeric_limits<T>::infinity();
+            return largest / smallest;
         }
 
         [[nodiscard]] constexpr Matrix solve_cholesky(const Matrix &B) const
