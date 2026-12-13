@@ -63,6 +63,15 @@ inline void test_sparse_matrix() {
     for (std::size_t i = 0; i < solution.size(); ++i)
         assert(is_near(solution[i], expected_solution[i]));
 
+    const auto preconditioned_solution =
+        sparse.solve_preconditioned_conjugate_gradient(right_hand_side);
+    for (std::size_t i = 0; i < preconditioned_solution.size(); ++i)
+        assert(is_near(preconditioned_solution[i], expected_solution[i]));
+    const auto preconditioned_residual =
+        sparse.multiply(preconditioned_solution);
+    for (std::size_t i = 0; i < preconditioned_residual.size(); ++i)
+        assert(is_near(preconditioned_residual[i], right_hand_side[i]));
+
     const std::vector<double> zero_rhs(3, 0.0);
     const auto zero_solution = sparse.solve_conjugate_gradient(zero_rhs);
     for (const auto value : zero_solution) assert(value == 0.0);
@@ -91,6 +100,7 @@ inline void test_sparse_matrix() {
         });
         const std::vector<double> b{1, 0};
         static_cast<void>(indefinite.solve_conjugate_gradient(b));
+        static_cast<void>(indefinite.solve_preconditioned_conjugate_gradient(b));
     } catch (const std::runtime_error&) {
         rejected_non_positive_definite = true;
     }

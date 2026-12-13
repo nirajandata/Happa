@@ -292,6 +292,108 @@ public:
         throw std::runtime_error("Conjugate gradient did not converge within max_iterations");
     }
 
+    [[nodiscard]] std::vector<T> solve_preconditioned_conjugate_gradient(
+        std::span<const T> right_hand_side,
+        T tolerance = T{1e-10},
+        std::size_t max_iterations = 0
+    ) const requires std::floating_point<T> {
+        if (rows != cols)
+            throw std::invalid_argument("Preconditioned conjugate gradient requires a square matrix");
+        if (right_hand_side.size() != rows)
+            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
+        if (!std::isfinite(tolerance) || tolerance <= T{0})
+            throw std::invalid_argument("Tolerance must be finite and positive");
+
+        T scale{};
+        std::vector<T> diagonal(rows, T{0});
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                const auto column = column_indices_[index];
+                const auto value = values_[index];
+                if (!std::isfinite(value))
+                    throw std::invalid_argument("Preconditioned conjugate gradient requires finite matrix values");
+                scale = std::max(scale, std::abs(value));
+                if (i == column) diagonal[i] = value;
+            }
+        }
+        for (const auto value : right_hand_side) {
+            if (!std::isfinite(value))
+                throw std::invalid_argument("Right-hand side must contain finite values");
+        }
+
+        const T symmetry_tolerance = std::numeric_limits<T>::epsilon()
+                                   * scale * static_cast<T>(std::max(std::size_t{1}, rows)) * T{8};
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                const auto j = column_indices_[index];
+                if (std::abs(values_[index] - (*this)(j, i)) > symmetry_tolerance)
+                    throw std::invalid_argument("Preconditioned conjugate gradient requires a symmetric matrix");
+            }
+        }
+        for (const auto value : diagonal) {
+            if (value <= T{0})
+                throw std::invalid_argument("Jacobi preconditioner requires positive diagonal entries");
+        }
+
+        std::vector<T> solution(rows, T{0});
+        std::vector<T> residual(right_hand_side.begin(), right_hand_side.end());
+        T residual_squared{};
+        for (const auto value : residual)
+            residual_squared += value * value;
+        if (residual_squared == T{0}) return solution;
+
+        std::vector<T> preconditioned(rows);
+        for (std::size_t i = 0; i < rows; ++i)
+            preconditioned[i] = residual[i] / diagonal[i];
+        std::vector<T> direction = preconditioned;
+        T preconditioned_residual{};
+        for (std::size_t i = 0; i < rows; ++i)
+            preconditioned_residual += residual[i] * preconditioned[i];
+
+        const T target = tolerance * std::sqrt(residual_squared);
+        if (max_iterations == 0)
+            max_iterations = std::max(std::size_t{1}, rows * 10);
+
+        std::vector<T> product(rows);
+        for (std::size_t iteration = 0; iteration < max_iterations; ++iteration) {
+            std::ranges::fill(product, T{0});
+            for (std::size_t i = 0; i < rows; ++i) {
+                for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index)
+                    product[i] += values_[index] * direction[column_indices_[index]];
+            }
+
+            T denominator{};
+            for (std::size_t i = 0; i < rows; ++i)
+                denominator += direction[i] * product[i];
+            if (!std::isfinite(denominator) || denominator <= T{0})
+                throw std::runtime_error("Preconditioned conjugate gradient encountered non-positive curvature");
+
+            const T alpha = preconditioned_residual / denominator;
+            for (std::size_t i = 0; i < rows; ++i) {
+                solution[i] += alpha * direction[i];
+                residual[i] -= alpha * product[i];
+            }
+
+            T residual_norm{};
+            T next_preconditioned_residual{};
+            for (std::size_t i = 0; i < rows; ++i) {
+                residual_norm += residual[i] * residual[i];
+                preconditioned[i] = residual[i] / diagonal[i];
+                next_preconditioned_residual += residual[i] * preconditioned[i];
+            }
+            if (!std::isfinite(residual_norm))
+                throw std::runtime_error("Preconditioned conjugate gradient residual became non-finite");
+            if (std::sqrt(residual_norm) <= target) return solution;
+
+            const T beta = next_preconditioned_residual / preconditioned_residual;
+            for (std::size_t i = 0; i < rows; ++i)
+                direction[i] = preconditioned[i] + beta * direction[i];
+            preconditioned_residual = next_preconditioned_residual;
+        }
+
+        throw std::runtime_error("Preconditioned conjugate gradient did not converge within max_iterations");
+    }
+
     std::size_t rows{};
     std::size_t cols{};
 

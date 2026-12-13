@@ -50,6 +50,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Matrix norms, rank/nullity, symmetry, positive-definiteness, full-rank checks, residual matrices, and relative residual estimates are available for validation.
 - `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3 -march=native`.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
+- `solve_preconditioned_conjugate_gradient(rhs)` adds Jacobi diagonal preconditioning to sparse conjugate gradient.
 
 ```cpp
 auto [eigenvalues, eigenvectors] = A.symmetric_eigen();
