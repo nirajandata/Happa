@@ -58,6 +58,39 @@ require the original output dimensions.
 are rectangular, Hann, Hamming, and Blackman; pass `periodic=true` for periodic
 window coefficients.
 
+## ODE integration
+
+```cpp
+#include <vector>
+
+import happa;
+
+const auto derivative = [](double, const std::vector<double>& state) {
+    return std::vector<double>{state[0]};
+};
+auto solution = happa::integrate_rk45(
+    derivative, 0.0, std::vector<double>{1.0}, 1.0);
+auto midpoint = solution.evaluate(0.5);
+
+happa::OdeEvent<double> hit_level{
+    .function = [](double, const std::vector<double>& state) {
+        return state[0] - 2.0;
+    },
+    .direction = 1,
+    .terminal = true
+};
+auto stopped = happa::integrate_rk45(
+    derivative, 0.0, std::vector<double>{1.0}, 5.0, {}, {hit_level});
+```
+
+`integrate_rk45` uses adaptive Dormand–Prince 5(4) steps, with configurable
+absolute/relative tolerances and step bounds in `OdeOptions<T>`. `OdeSolution<T>`
+contains accepted time/state samples and dense output for evaluating between
+them. Events support rising, falling, or either-direction crossings; terminal
+events stop at the interpolated root, and nonterminal events are recorded in
+`solution.events`. Event direction follows integration progress, including when
+integrating backward.
+
 ## Error handling
 
 ```cpp

@@ -18,5 +18,7 @@ cd "$build_dir"
     -I"$repo/include" -c "$repo/include/Happa/SparseMatrix.hpp"
 "$compiler" -std=c++26 -fmodules-ts -x c++-header \
     -I"$repo/include" -c "$repo/include/Happa/Signal.hpp"
+"$compiler" -std=c++26 -fmodules-ts -x c++-header \
+    -I"$repo/include" -c "$repo/include/Happa/Ode.hpp"
 "$compiler" -std=c++26 -fmodules-ts -I"$repo/include" \
     -fmodule-only -c "$repo/include/Happa/Happa.cpp"
