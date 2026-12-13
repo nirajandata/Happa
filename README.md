@@ -89,6 +89,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - `solve_ilu0(rhs)` and `solve_ic0(rhs)` provide incomplete-LU and incomplete-Cholesky-style triangular solves; `reverse_cuthill_mckee()` and `permute()` support sparse fill-reducing reordering.
 - Signal processing includes arbitrary-length complex FFTs, rectangular 2D FFTs, real half-spectrum transforms, FFT-based linear convolution, and rectangular, Hann, Hamming, and Blackman windows.
 - Adaptive Dormand–Prince RK45 integrates systems of ODEs with configurable tolerances, event detection, terminal events, backward integration, and dense output.
+- Nonlinear least squares uses Levenberg–Marquardt damping; BFGS and gradient descent provide gradient-based minimization, with Newton and bisection root solvers.
 
 ```cpp
 #include <vector>
@@ -106,6 +107,9 @@ auto trajectory = happa::integrate_rk45(
     [](double, const std::vector<double>& y) { return std::vector<double>{y[0]}; },
     0.0, std::vector<double>{1.0}, 1.0);
 auto midpoint = trajectory.evaluate(0.5);
+auto fit = happa::nonlinear_least_squares(
+    [](const std::vector<double>& x) { return std::vector<double>{x[0] * x[0] - 2.0}; },
+    std::vector<double>{1.0});
 
 happa::SparseMatrix<double> sparse(A);
 auto result = sparse.solve_conjugate_gradient(rhs);
@@ -121,15 +125,16 @@ Build the optimized x86 benchmarks with GCC:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target happa_vector_bench Happa_Benchmark Happa_Numerics_Benchmark Happa_Signal_Benchmark Happa_Ode_Benchmark
+cmake --build build --target happa_vector_bench Happa_Benchmark Happa_Numerics_Benchmark Happa_Signal_Benchmark Happa_Ode_Benchmark Happa_Optimization_Benchmark
 ./build/happa_vector_bench --benchmark_filter='BM_Vector(Expression|FusedLoop|TwoPass)'
 ./build/Happa_Benchmark
 ./build/Happa_Numerics_Benchmark
 ./build/Happa_Signal_Benchmark
 ./build/Happa_Ode_Benchmark
+./build/Happa_Optimization_Benchmark
 ```
 
-The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. The signal benchmark covers 1D/2D FFT, real FFT, and FFT-based convolution. The ODE benchmark measures adaptive RK45 across increasing state dimensions. To collect hardware counters on Linux:
+The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. The signal benchmark covers 1D/2D FFT, real FFT, and FFT-based convolution. The ODE benchmark measures adaptive RK45 across increasing state dimensions. The optimization benchmark measures BFGS and Levenberg–Marquardt. To collect hardware counters on Linux:
 
 ```sh
 perf stat -e cycles,instructions,branches,branch-misses,cache-misses \

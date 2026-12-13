@@ -6,3 +6,4 @@ export import "Happa/Vector.hpp";
 export import "Happa/SparseMatrix.hpp";
 export import "Happa/Signal.hpp";
 export import "Happa/Ode.hpp";
+export import "Happa/Optimization.hpp";

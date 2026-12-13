@@ -91,6 +91,36 @@ events stop at the interpolated root, and nonterminal events are recorded in
 `solution.events`. Event direction follows integration progress, including when
 integrating backward.
 
+## Optimization and nonlinear solving
+
+```cpp
+#include <vector>
+
+import happa;
+
+auto fit = happa::nonlinear_least_squares(
+    [](const std::vector<double>& x) {
+        return std::vector<double>{x[0] * x[0] - 2.0};
+    },
+    std::vector<double>{1.0});
+
+auto minimum = happa::minimize_bfgs(
+    [](const std::vector<double>& x) {
+        return (x[0] - 3.0) * (x[0] - 3.0);
+    },
+    std::vector<double>{0.0});
+auto root = happa::bisect_root(
+    [](double x) { return x * x - 2.0; }, 0.0, 2.0);
+```
+
+`nonlinear_least_squares` uses finite-difference Jacobians and an adaptive
+Levenberg–Marquardt trust-region damping strategy. `minimize_bfgs` and
+`minimize_gradient_descent` use finite-difference gradients with Armijo
+backtracking. `solve_root` applies damped Newton steps to square systems, while
+`bisect_root` provides bracketed scalar root finding. Solver failures throw
+`HappaError` subclasses such as `ConvergenceError`,
+`DimensionMismatchError`, and `RankDeficientError`.
+
 ## Error handling
 
 ```cpp
