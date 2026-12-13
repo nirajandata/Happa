@@ -51,6 +51,8 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - `multiply_parallel()` partitions dense matrix multiplication by rows; GCC benchmark builds use `-O3 -march=native`.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
 - `solve_preconditioned_conjugate_gradient(rhs)` adds Jacobi diagonal preconditioning to sparse conjugate gradient.
+- Sparse nonsymmetric systems support BiCGSTAB and restarted GMRES.
+- `solve_ilu0(rhs)` and `solve_ic0(rhs)` provide incomplete-LU and incomplete-Cholesky-style triangular solves; `reverse_cuthill_mckee()` and `permute()` support sparse fill-reducing reordering.
 
 ```cpp
 auto [eigenvalues, eigenvectors] = A.symmetric_eigen();

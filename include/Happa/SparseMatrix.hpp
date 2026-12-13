@@ -394,10 +394,444 @@ public:
         throw std::runtime_error("Preconditioned conjugate gradient did not converge within max_iterations");
     }
 
+    [[nodiscard]] std::vector<T> solve_bicgstab(
+        std::span<const T> right_hand_side,
+        T tolerance = T{1e-10},
+        std::size_t max_iterations = 0
+    ) const requires std::floating_point<T> {
+        if (rows != cols)
+            throw std::invalid_argument("BiCGSTAB requires a square matrix");
+        if (right_hand_side.size() != rows)
+            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
+        if (!std::isfinite(tolerance) || tolerance <= T{0})
+            throw std::invalid_argument("Tolerance must be finite and positive");
+
+        validate_vector(right_hand_side);
+        for (const auto value : values_) {
+            if (!std::isfinite(value))
+                throw std::invalid_argument("BiCGSTAB requires finite matrix values");
+        }
+
+        std::vector<T> solution(rows, T{0});
+        std::vector<T> residual(right_hand_side.begin(), right_hand_side.end());
+        T residual_norm = norm2(residual);
+        if (residual_norm == T{0}) return solution;
+        const T target = tolerance * residual_norm;
+        std::vector<T> shadow = residual;
+        std::vector<T> direction(rows, T{0});
+        T rho_previous = T{1};
+        T alpha = T{1};
+        T omega = T{1};
+        if (max_iterations == 0)
+            max_iterations = std::max(std::size_t{1}, rows * 20);
+
+        for (std::size_t iteration = 0; iteration < max_iterations; ++iteration) {
+            const T rho = dot(shadow, residual);
+            if (std::abs(rho) <=
+                std::numeric_limits<T>::epsilon() * std::max(norm2(shadow), T{1}) * residual_norm)
+                throw std::runtime_error("BiCGSTAB breakdown: rho is too small");
+
+            const T beta = (rho / rho_previous) * (alpha / omega);
+            const auto previous_direction_product = multiply(direction);
+            for (std::size_t i = 0; i < rows; ++i)
+                direction[i] = residual[i]
+                             + beta * (direction[i] - omega * previous_direction_product[i]);
+
+            const auto direction_product = multiply(direction);
+            const T denominator = dot(shadow, direction_product);
+            if (std::abs(denominator) <=
+                std::numeric_limits<T>::epsilon() * norm2(shadow) * norm2(direction_product))
+                throw std::runtime_error("BiCGSTAB breakdown: alpha denominator is too small");
+            alpha = rho / denominator;
+
+            std::vector<T> intermediate(rows);
+            for (std::size_t i = 0; i < rows; ++i)
+                intermediate[i] = residual[i] - alpha * direction_product[i];
+            const T intermediate_norm = norm2(intermediate);
+            if (intermediate_norm <= target) {
+                for (std::size_t i = 0; i < rows; ++i)
+                    solution[i] += alpha * direction[i];
+                return solution;
+            }
+
+            const auto intermediate_product = multiply(intermediate);
+            const T omega_denominator = dot(intermediate_product, intermediate_product);
+            if (omega_denominator <=
+                std::numeric_limits<T>::epsilon()
+                * norm2(intermediate_product) * norm2(intermediate_product))
+                throw std::runtime_error("BiCGSTAB breakdown: omega denominator is too small");
+            omega = dot(intermediate_product, intermediate) / omega_denominator;
+            if (!std::isfinite(omega) || omega == T{0})
+                throw std::runtime_error("BiCGSTAB breakdown: omega is too small");
+
+            for (std::size_t i = 0; i < rows; ++i) {
+                solution[i] += alpha * direction[i] + omega * intermediate[i];
+                residual[i] = intermediate[i] - omega * intermediate_product[i];
+            }
+            residual_norm = norm2(residual);
+            if (!std::isfinite(residual_norm))
+                throw std::runtime_error("BiCGSTAB residual became non-finite");
+            if (residual_norm <= target) return solution;
+            rho_previous = rho;
+        }
+
+        throw std::runtime_error("BiCGSTAB did not converge within max_iterations");
+    }
+
+    [[nodiscard]] std::vector<T> solve_gmres(
+        std::span<const T> right_hand_side,
+        std::size_t restart = 30,
+        T tolerance = T{1e-10},
+        std::size_t max_iterations = 0
+    ) const requires std::floating_point<T> {
+        if (rows != cols)
+            throw std::invalid_argument("GMRES requires a square matrix");
+        if (right_hand_side.size() != rows)
+            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
+        if (restart == 0)
+            throw std::invalid_argument("GMRES restart must be positive");
+        if (!std::isfinite(tolerance) || tolerance <= T{0})
+            throw std::invalid_argument("Tolerance must be finite and positive");
+
+        validate_vector(right_hand_side);
+        for (const auto value : values_) {
+            if (!std::isfinite(value))
+                throw std::invalid_argument("GMRES requires finite matrix values");
+        }
+
+        std::vector<T> solution(rows, T{0});
+        const T right_hand_side_norm = norm2(right_hand_side);
+        if (right_hand_side_norm == T{0}) return solution;
+        const T target = tolerance * right_hand_side_norm;
+        if (max_iterations == 0)
+            max_iterations = std::max(std::size_t{1}, rows * 20);
+
+        for (std::size_t outer = 0; outer < max_iterations;) {
+            const auto product = multiply(solution);
+            std::vector<T> residual(rows);
+            for (std::size_t i = 0; i < rows; ++i)
+                residual[i] = right_hand_side[i] - product[i];
+            T residual_norm = norm2(residual);
+            if (residual_norm <= target) return solution;
+            if (!std::isfinite(residual_norm))
+                throw std::runtime_error("GMRES residual became non-finite");
+
+            const std::size_t basis_count = std::min(restart, max_iterations - outer);
+            std::vector<std::vector<T>> basis(basis_count + 1, std::vector<T>(rows, T{0}));
+            for (std::size_t i = 0; i < rows; ++i)
+                basis[0][i] = residual[i] / residual_norm;
+
+            std::vector<std::vector<T>> hessenberg(
+                basis_count + 1,
+                std::vector<T>(basis_count, T{0})
+            );
+            std::vector<T> g(basis_count + 1, T{0});
+            g[0] = residual_norm;
+            std::vector<T> cosine(basis_count, T{1});
+            std::vector<T> sine(basis_count, T{0});
+            std::size_t used = 0;
+
+            for (std::size_t j = 0; j < basis_count; ++j) {
+                const auto basis_product = multiply(basis[j]);
+                basis[j + 1] = basis_product;
+                for (std::size_t i = 0; i <= j; ++i) {
+                    hessenberg[i][j] = dot(basis[i], basis[j + 1]);
+                    for (std::size_t k = 0; k < rows; ++k)
+                        basis[j + 1][k] -= hessenberg[i][j] * basis[i][k];
+                }
+
+                T next_norm = norm2(basis[j + 1]);
+                if (!std::isfinite(next_norm))
+                    throw std::runtime_error("GMRES basis became non-finite");
+                hessenberg[j + 1][j] = next_norm;
+                if (next_norm <=
+                    std::numeric_limits<T>::epsilon() * std::max(norm2(basis_product), T{1}))
+                    next_norm = T{0};
+                else {
+                    for (std::size_t k = 0; k < rows; ++k)
+                        basis[j + 1][k] /= next_norm;
+                }
+
+                for (std::size_t i = 0; i < j; ++i) {
+                    const T first = cosine[i] * hessenberg[i][j]
+                                  + sine[i] * hessenberg[i + 1][j];
+                    const T second = -sine[i] * hessenberg[i][j]
+                                   + cosine[i] * hessenberg[i + 1][j];
+                    hessenberg[i][j] = first;
+                    hessenberg[i + 1][j] = second;
+                }
+
+                const T first = hessenberg[j][j];
+                const T second = hessenberg[j + 1][j];
+                const T rotation_norm = std::hypot(first, second);
+                if (rotation_norm == T{0}) {
+                    cosine[j] = T{1};
+                    sine[j] = T{0};
+                } else {
+                    cosine[j] = first / rotation_norm;
+                    sine[j] = second / rotation_norm;
+                }
+                hessenberg[j][j] = cosine[j] * first + sine[j] * second;
+                hessenberg[j + 1][j] = T{0};
+
+                const T g_first = cosine[j] * g[j] + sine[j] * g[j + 1];
+                const T g_second = -sine[j] * g[j] + cosine[j] * g[j + 1];
+                g[j] = g_first;
+                g[j + 1] = g_second;
+                used = j + 1;
+                residual_norm = std::abs(g[j + 1]);
+                if (residual_norm <= target) break;
+                if (next_norm == T{0}) break;
+            }
+
+            std::vector<T> coordinates(used, T{0});
+            for (size_t i = used; i-- > 0;) {
+                T value = g[i];
+                for (size_t j = i + 1; j < used; ++j)
+                    value -= hessenberg[i][j] * coordinates[j];
+                if (hessenberg[i][i] == T{0})
+                    throw std::runtime_error("GMRES encountered a singular triangular solve");
+                coordinates[i] = value / hessenberg[i][i];
+            }
+            for (size_t i = 0; i < used; ++i)
+                for (size_t k = 0; k < rows; ++k)
+                    solution[k] += coordinates[i] * basis[i][k];
+
+            outer += used;
+        }
+
+        throw std::runtime_error("GMRES did not converge within max_iterations");
+    }
+
+    [[nodiscard]] std::vector<T> solve_ilu0(
+        std::span<const T> right_hand_side
+    ) const requires std::floating_point<T> {
+        if (rows != cols)
+            throw std::invalid_argument("ILU0 requires a square matrix");
+        if (right_hand_side.size() != rows)
+            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
+        validate_vector(right_hand_side);
+        for (const auto value : values_) {
+            if (!std::isfinite(value))
+                throw std::invalid_argument("ILU0 requires finite matrix values");
+        }
+
+        std::vector<std::vector<T>> lu(rows, std::vector<T>(rows, T{0}));
+        std::vector<std::vector<bool>> pattern(rows, std::vector<bool>(rows, false));
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                const auto j = column_indices_[index];
+                lu[i][j] = values_[index];
+                pattern[i][j] = true;
+            }
+        }
+
+        for (std::size_t k = 0; k < rows; ++k) {
+            if (lu[k][k] == T{0})
+                throw std::runtime_error("ILU0 encountered a zero pivot");
+            for (std::size_t i = k + 1; i < rows; ++i) {
+                if (!pattern[i][k]) continue;
+                lu[i][k] /= lu[k][k];
+                for (std::size_t j = k + 1; j < rows; ++j) {
+                    if (pattern[i][j])
+                        lu[i][j] -= lu[i][k] * lu[k][j];
+                }
+            }
+        }
+
+        std::vector<T> solution(rows, T{0});
+        for (std::size_t i = 0; i < rows; ++i) {
+            T value = right_hand_side[i];
+            for (std::size_t j = 0; j < i; ++j)
+                value -= lu[i][j] * solution[j];
+            solution[i] = value;
+        }
+        for (std::size_t i = rows; i-- > 0;) {
+            T value = solution[i];
+            for (std::size_t j = i + 1; j < rows; ++j)
+                value -= lu[i][j] * solution[j];
+            if (lu[i][i] == T{0})
+                throw std::runtime_error("ILU0 encountered a zero diagonal");
+            solution[i] = value / lu[i][i];
+        }
+        return solution;
+    }
+
+    [[nodiscard]] std::vector<T> solve_ic0(
+        std::span<const T> right_hand_side
+    ) const requires std::floating_point<T> {
+        if (rows != cols)
+            throw std::invalid_argument("IC0 requires a square matrix");
+        if (right_hand_side.size() != rows)
+            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
+        validate_vector(right_hand_side);
+        T scale{};
+        for (const auto value : values_) {
+            if (!std::isfinite(value))
+                throw std::invalid_argument("IC0 requires finite matrix values");
+            scale = std::max(scale, std::abs(value));
+        }
+        const T symmetry_tolerance = std::numeric_limits<T>::epsilon()
+                                   * scale * static_cast<T>(std::max(std::size_t{1}, rows)) * T{8};
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                const auto j = column_indices_[index];
+                if (std::abs(values_[index] - (*this)(j, i)) > symmetry_tolerance)
+                    throw std::invalid_argument("IC0 requires a symmetric matrix");
+            }
+        }
+
+        std::vector<std::vector<T>> lower(rows, std::vector<T>(rows, T{0}));
+        std::vector<std::vector<bool>> pattern(rows, std::vector<bool>(rows, false));
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
+                const auto j = column_indices_[index];
+                if (j <= i) {
+                    lower[i][j] = values_[index];
+                    pattern[i][j] = true;
+                }
+            }
+        }
+
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t j = 0; j <= i; ++j) {
+                if (!pattern[i][j]) continue;
+                T value = lower[i][j];
+                for (std::size_t k = 0; k < j; ++k) {
+                    if (pattern[i][k] && pattern[j][k])
+                        value -= lower[i][k] * lower[j][k];
+                }
+                if (i == j) {
+                    if (value <= T{0})
+                        throw std::runtime_error("IC0 encountered a non-positive pivot");
+                    lower[i][j] = std::sqrt(value);
+                } else {
+                    if (lower[j][j] == T{0})
+                        throw std::runtime_error("IC0 encountered a zero pivot");
+                    lower[i][j] = value / lower[j][j];
+                }
+            }
+        }
+
+        std::vector<T> intermediate(rows, T{0});
+        for (std::size_t i = 0; i < rows; ++i) {
+            T value = right_hand_side[i];
+            for (std::size_t j = 0; j < i; ++j)
+                value -= lower[i][j] * intermediate[j];
+            if (lower[i][i] == T{0})
+                throw std::runtime_error("IC0 encountered a zero diagonal");
+            intermediate[i] = value / lower[i][i];
+        }
+        std::vector<T> solution(rows, T{0});
+        for (std::size_t i = rows; i-- > 0;) {
+            T value = intermediate[i];
+            for (std::size_t j = i + 1; j < rows; ++j)
+                value -= lower[j][i] * solution[j];
+            solution[i] = value / lower[i][i];
+        }
+        return solution;
+    }
+
+    [[nodiscard]] std::vector<std::size_t> reverse_cuthill_mckee() const {
+        std::vector<std::size_t> degree(rows);
+        std::vector<std::size_t> permutation;
+        permutation.reserve(rows);
+        std::vector<bool> visited(rows, false);
+
+        for (std::size_t i = 0; i < rows; ++i)
+            degree[i] = row_offsets_[i + 1] - row_offsets_[i];
+
+        for (std::size_t seed = 0; seed < rows; ++seed) {
+            if (visited[seed]) continue;
+            std::vector<std::size_t> component;
+            std::vector<std::size_t> queue{seed};
+            visited[seed] = true;
+            for (std::size_t front = 0; front < queue.size(); ++front) {
+                const auto row = queue[front];
+                component.push_back(row);
+                std::vector<std::size_t> neighbors;
+                for (std::size_t index = row_offsets_[row]; index < row_offsets_[row + 1]; ++index) {
+                    const auto column = column_indices_[index];
+                    if (column != row && !visited[column]) neighbors.push_back(column);
+                }
+                std::ranges::sort(neighbors, [&](std::size_t lhs, std::size_t rhs) {
+                    return degree[lhs] < degree[rhs];
+                });
+                for (const auto neighbor : neighbors) {
+                    if (!visited[neighbor]) {
+                        visited[neighbor] = true;
+                        queue.push_back(neighbor);
+                    }
+                }
+            }
+            for (auto iterator = component.rbegin(); iterator != component.rend(); ++iterator)
+                permutation.push_back(*iterator);
+        }
+        return permutation;
+    }
+
+    [[nodiscard]] SparseMatrix permute(std::span<const std::size_t> permutation) const {
+        if (permutation.size() != rows)
+            throw std::invalid_argument("Permutation size does not match sparse matrix");
+        for (std::size_t i = 0; i < rows; ++i) {
+            if (permutation[i] >= rows)
+                throw std::invalid_argument("Permutation index out of range");
+        }
+        std::vector<bool> unique(rows, false);
+        for (const auto index : permutation) {
+            if (unique[index])
+                throw std::invalid_argument("Permutation contains duplicate indices");
+            unique[index] = true;
+        }
+
+        std::vector<Triplet> entries;
+        entries.reserve(nnz());
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index)
+                entries.push_back({permutation[i], permutation[column_indices_[index]], values_[index]});
+        }
+        return SparseMatrix(rows, cols, std::move(entries));
+    }
+
     std::size_t rows{};
     std::size_t cols{};
 
 private:
+    [[nodiscard]] static T dot(std::span<const T> lhs, std::span<const T> rhs) {
+        T result{};
+        for (std::size_t i = 0; i < lhs.size(); ++i)
+            result += lhs[i] * rhs[i];
+        return result;
+    }
+
+    [[nodiscard]] static T dot(const std::vector<T>& lhs, const std::vector<T>& rhs) {
+        T result{};
+        for (std::size_t i = 0; i < lhs.size(); ++i)
+            result += lhs[i] * rhs[i];
+        return result;
+    }
+
+    [[nodiscard]] static T norm2(std::span<const T> vector) {
+        T result{};
+        for (const auto value : vector)
+            result = std::hypot(result, value);
+        return result;
+    }
+
+    [[nodiscard]] static T norm2(const std::vector<T>& vector) {
+        T result{};
+        for (const auto value : vector)
+            result = std::hypot(result, value);
+        return result;
+    }
+
+    void validate_vector(std::span<const T> vector) const {
+        for (const auto value : vector) {
+            if (!std::isfinite(value))
+                throw std::invalid_argument("Sparse solver right-hand side must contain finite values");
+        }
+    }
+
     SparseMatrix(
         std::size_t row_count,
         std::size_t column_count,

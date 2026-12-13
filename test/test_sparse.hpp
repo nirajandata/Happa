@@ -72,6 +72,35 @@ inline void test_sparse_matrix() {
     for (std::size_t i = 0; i < preconditioned_residual.size(); ++i)
         assert(is_near(preconditioned_residual[i], right_hand_side[i]));
 
+    SparseMatrix<double> nonsymmetric(3, 3, {
+        {0, 0, 4.0}, {0, 1, 1.0},
+        {1, 0, 2.0}, {1, 1, 3.0}, {1, 2, 1.0},
+        {2, 0, 1.0}, {2, 2, 2.0}
+    });
+    const std::vector<double> nonsymmetric_solution{1, -1, 2};
+    const auto nonsymmetric_rhs = nonsymmetric.multiply(nonsymmetric_solution);
+    const auto bicgstab_solution =
+        nonsymmetric.solve_bicgstab(nonsymmetric_rhs, 1e-10, 100);
+    for (std::size_t i = 0; i < bicgstab_solution.size(); ++i)
+        assert(is_near(bicgstab_solution[i], nonsymmetric_solution[i]));
+    const auto gmres_solution =
+        nonsymmetric.solve_gmres(nonsymmetric_rhs, 10, 1e-10, 100);
+    for (std::size_t i = 0; i < gmres_solution.size(); ++i)
+        assert(is_near(gmres_solution[i], nonsymmetric_solution[i]));
+
+    const auto ilu0_solution = sparse.solve_ilu0(right_hand_side);
+    for (std::size_t i = 0; i < ilu0_solution.size(); ++i)
+        assert(std::isfinite(ilu0_solution[i]));
+    const auto ic0_solution = sparse.solve_ic0(right_hand_side);
+    for (std::size_t i = 0; i < ic0_solution.size(); ++i)
+        assert(std::isfinite(ic0_solution[i]));
+
+    const auto permutation = sparse.reverse_cuthill_mckee();
+    assert(permutation.size() == sparse.rows);
+    const auto permuted = sparse.permute(permutation);
+    assert(permuted.rows == sparse.rows && permuted.cols == sparse.cols);
+    assert(permuted.nnz() == sparse.nnz());
+
     const std::vector<double> zero_rhs(3, 0.0);
     const auto zero_solution = sparse.solve_conjugate_gradient(zero_rhs);
     for (const auto value : zero_solution) assert(value == 0.0);

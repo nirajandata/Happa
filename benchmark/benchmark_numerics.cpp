@@ -166,6 +166,30 @@ void BM_SparsePreconditionedConjugateGradient(benchmark::State& state) {
     state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(matrix.nnz()));
 }
 
+void BM_SparseBiCGSTAB(benchmark::State& state) {
+    const auto size = static_cast<std::size_t>(state.range(0));
+    const auto matrix = make_sparse_matrix(size);
+    const std::vector<double> right_hand_side(size, 1.0);
+    for (auto _ : state) {
+        auto result = matrix.solve_bicgstab(right_hand_side);
+        benchmark::DoNotOptimize(result.data());
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(matrix.nnz()));
+}
+
+void BM_SparseGMRES(benchmark::State& state) {
+    const auto size = static_cast<std::size_t>(state.range(0));
+    const auto matrix = make_sparse_matrix(size);
+    const std::vector<double> right_hand_side(size, 1.0);
+    for (auto _ : state) {
+        auto result = matrix.solve_gmres(right_hand_side);
+        benchmark::DoNotOptimize(result.data());
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(matrix.nnz()));
+}
+
 BENCHMARK(BM_MatrixQR)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
 BENCHMARK(BM_MatrixCholesky)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
 BENCHMARK(BM_MatrixEigen)->Arg(16)->Arg(32)->Arg(64)->Arg(128);
@@ -177,6 +201,8 @@ BENCHMARK(BM_SparseMatrixVector)->Arg(1024)->Arg(16384)->Arg(262144);
 BENCHMARK(BM_SparseMatrixMultiply)->Arg(1024)->Arg(16384);
 BENCHMARK(BM_SparseConjugateGradient)->Arg(128)->Arg(512)->Arg(2048);
 BENCHMARK(BM_SparsePreconditionedConjugateGradient)->Arg(128)->Arg(512)->Arg(2048);
+BENCHMARK(BM_SparseBiCGSTAB)->Arg(128)->Arg(512)->Arg(2048);
+BENCHMARK(BM_SparseGMRES)->Arg(128)->Arg(512)->Arg(2048);
 
 }
 
