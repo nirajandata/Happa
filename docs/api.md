@@ -99,13 +99,13 @@ integrating backward.
 import happa;
 
 auto fit = happa::nonlinear_least_squares(
-    [](const std::vector<double>& x) {
-        return std::vector<double>{x[0] * x[0] - 2.0};
+    [](const auto& x) {
+        return std::vector{x[0] * x[0] - 2.0};
     },
     std::vector<double>{1.0});
 
 auto minimum = happa::minimize_bfgs(
-    [](const std::vector<double>& x) {
+    [](const auto& x) {
         return (x[0] - 3.0) * (x[0] - 3.0);
     },
     std::vector<double>{0.0});
@@ -113,13 +113,20 @@ auto root = happa::bisect_root(
     [](double x) { return x * x - 2.0; }, 0.0, 2.0);
 ```
 
-`nonlinear_least_squares` uses finite-difference Jacobians and an adaptive
-Levenberg–Marquardt trust-region damping strategy. `minimize_bfgs` and
-`minimize_gradient_descent` use finite-difference gradients with Armijo
-backtracking. `solve_root` applies damped Newton steps to square systems, while
-`bisect_root` provides bracketed scalar root finding. Solver failures throw
-`HappaError` subclasses such as `ConvergenceError`,
-`DimensionMismatchError`, and `RankDeficientError`.
+`nonlinear_least_squares` uses adaptive Levenberg–Marquardt trust-region
+damping; `minimize_bfgs` and `minimize_gradient_descent` use Armijo
+backtracking. These solvers use forward-mode derivatives for compatible generic
+callables and finite differences otherwise. `solve_root` applies damped Newton
+steps to square systems, while `bisect_root` provides bracketed scalar root
+finding. Solver failures throw `HappaError` subclasses such as
+`ConvergenceError`, `DimensionMismatchError`, and `RankDeficientError`.
+
+Generic callables that accept `happa::Dual<T>` parameters automatically use
+forward-mode derivatives in least-squares fitting, BFGS, gradient descent, and
+Newton solving. `autodiff_gradient`, `autodiff_value_and_gradient`, and
+`autodiff_jacobian` are also available directly. Use the `happa::sin`,
+`happa::cos`, `happa::exp`, `happa::log`, `happa::sqrt`, `happa::tanh`, and
+`happa::pow` overloads inside differentiable callables.
 
 ## Error handling
 

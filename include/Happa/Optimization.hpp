@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Happa/Error.hpp"
+#include "Happa/AutomaticDifferentiation.hpp"
 #include "Happa/Matrix.hpp"
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <functional>
 #include <limits>
 #include <numeric>
+#include <type_traits>
 #include <vector>
 
 namespace happa {
@@ -216,6 +218,28 @@ Matrix<T> numerical_jacobian(
 }
 
 template <typename Function, std::floating_point T>
+Matrix<T> jacobian(
+    Function& function,
+    const std::vector<T>& parameters,
+    const std::vector<T>& residual,
+    const OptimizationOptions<T>& options,
+    std::size_t& evaluations) {
+    using DualVector = std::vector<Dual<T>>;
+    if constexpr (requires(Function& callable, const DualVector& values) {
+                      { std::invoke(callable, values) } -> std::same_as<DualVector>;
+                  }) {
+        ++evaluations;
+        auto result = autodiff_jacobian(function, parameters);
+        if (result.rows != residual.size())
+            throw DimensionMismatchError("Residual function changed its output size.");
+        return result;
+    } else {
+        return numerical_jacobian(
+            function, parameters, residual, options, evaluations);
+    }
+}
+
+template <typename Function, std::floating_point T>
 std::vector<T> numerical_gradient(
     Function& function,
     const std::vector<T>& parameters,
@@ -242,6 +266,24 @@ std::vector<T> numerical_gradient(
     }
     validate_vector(gradient, "Numerical gradient contains a non-finite value.");
     return gradient;
+}
+
+template <typename Function, std::floating_point T>
+std::vector<T> gradient(
+    Function& function,
+    const std::vector<T>& parameters,
+    const OptimizationOptions<T>& options,
+    std::size_t& evaluations) {
+    using DualVector = std::vector<Dual<T>>;
+    if constexpr (requires(Function& callable, const DualVector& values) {
+                      { std::invoke(callable, values) } -> std::same_as<Dual<T>>;
+                  }) {
+        ++evaluations;
+        auto result = autodiff_value_and_gradient(function, parameters);
+        return std::move(result.second);
+    } else {
+        return numerical_gradient(function, parameters, options, evaluations);
+    }
 }
 
 template <std::floating_point T>
@@ -305,7 +347,7 @@ LeastSquaresResult<T> nonlinear_least_squares(
     auto damping_growth = T{2};
     for (std::size_t iteration = 0;
          iteration < options.maximum_iterations; ++iteration) {
-        const auto jacobian = optimization_detail::numerical_jacobian(
+        const auto jacobian = optimization_detail::jacobian(
             function, parameters, residual, options, evaluations);
         const auto gradient =
             optimization_detail::jacobian_transpose_multiply(jacobian, residual);
@@ -424,7 +466,7 @@ OptimizationResult<T> minimize_gradient_descent(
     auto parameters = initial_parameters;
     auto value = optimization_detail::evaluate_objective(
         function, parameters, evaluations);
-    auto gradient = optimization_detail::numerical_gradient(
+    auto gradient = optimization_detail::gradient(
         function, parameters, options, evaluations);
     for (std::size_t iteration = 0;
          iteration < options.maximum_iterations; ++iteration) {
@@ -459,7 +501,7 @@ OptimizationResult<T> minimize_gradient_descent(
         if (!accepted)
             throw ConvergenceError("Gradient descent line search failed.");
 
-        auto candidate_gradient = optimization_detail::numerical_gradient(
+        auto candidate_gradient = optimization_detail::gradient(
             function, candidate_parameters, options, evaluations);
         const auto parameter_step = [&] {
             std::vector<T> difference(parameters.size());
@@ -495,7 +537,7 @@ OptimizationResult<T> minimize_bfgs(
     auto parameters = initial_parameters;
     auto value = optimization_detail::evaluate_objective(
         function, parameters, evaluations);
-    auto gradient = optimization_detail::numerical_gradient(
+    auto gradient = optimization_detail::gradient(
         function, parameters, options, evaluations);
     const auto dimension = parameters.size();
     std::vector<std::vector<T>> inverse_hessian(
@@ -549,7 +591,7 @@ OptimizationResult<T> minimize_bfgs(
         if (!accepted)
             throw ConvergenceError("BFGS line search failed.");
 
-        auto candidate_gradient = optimization_detail::numerical_gradient(
+        auto candidate_gradient = optimization_detail::gradient(
             function, candidate_parameters, options, evaluations);
         std::vector<T> displacement(dimension);
         std::vector<T> gradient_change(dimension);
@@ -622,7 +664,7 @@ RootResult<T> solve_root(
 
     for (std::size_t iteration = 0;
          iteration < options.maximum_iterations; ++iteration) {
-        const auto jacobian = optimization_detail::numerical_jacobian(
+        const auto jacobian = optimization_detail::jacobian(
             function, root, residual, options, evaluations);
         Matrix<T> right_hand_side(root.size(), 1);
         for (std::size_t i = 0; i < root.size(); ++i)

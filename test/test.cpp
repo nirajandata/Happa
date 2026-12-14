@@ -1,4 +1,5 @@
 #include <iostream>
+#include "test_automatic_differentiation.hpp"
 #include "test_matrix.hpp"
 #include "test_ode.hpp"
 #include "test_optimization.hpp"
@@ -8,6 +9,7 @@
 
 int main() {
     happa::test::run_all_tests(); //for matrix
+    happa::test::test_automatic_differentiation();
     happa::test::test_ode_solver();
     happa::test::test_optimization();
     happa::test::test_sparse_matrix();

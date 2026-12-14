@@ -90,6 +90,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Signal processing includes arbitrary-length complex FFTs, rectangular 2D FFTs, real half-spectrum transforms, FFT-based linear convolution, and rectangular, Hann, Hamming, and Blackman windows.
 - Adaptive Dormand–Prince RK45 integrates systems of ODEs with configurable tolerances, event detection, terminal events, backward integration, and dense output.
 - Nonlinear least squares uses Levenberg–Marquardt damping; BFGS and gradient descent provide gradient-based minimization, with Newton and bisection root solvers.
+- Forward-mode `Dual<T>` automatic differentiation provides gradients and Jacobians and is selected automatically by optimization solvers for generic callables that support dual values.
 
 ```cpp
 #include <vector>
@@ -108,7 +109,7 @@ auto trajectory = happa::integrate_rk45(
     0.0, std::vector<double>{1.0}, 1.0);
 auto midpoint = trajectory.evaluate(0.5);
 auto fit = happa::nonlinear_least_squares(
-    [](const std::vector<double>& x) { return std::vector<double>{x[0] * x[0] - 2.0}; },
+    [](const auto& x) { return std::vector{x[0] * x[0] - 2.0}; },
     std::vector<double>{1.0});
 
 happa::SparseMatrix<double> sparse(A);
