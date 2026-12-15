@@ -91,6 +91,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Adaptive Dormand–Prince RK45 integrates systems of ODEs with configurable tolerances, event detection, terminal events, backward integration, and dense output.
 - Nonlinear least squares uses Levenberg–Marquardt damping; BFGS and gradient descent provide gradient-based minimization, with Newton and bisection root solvers.
 - Forward-mode `Dual<T>` automatic differentiation provides gradients and Jacobians and is selected automatically by optimization solvers for generic callables that support dual values.
+- Seedable random generation provides uniform, normal, exponential, Bernoulli, and Poisson draws plus sampling with or without replacement; statistics include sum, min/max, mean, variance, standard deviation, median, quantiles, covariance, correlation, and RMS.
 
 ```cpp
 #include <vector>
@@ -111,6 +112,10 @@ auto midpoint = trajectory.evaluate(0.5);
 auto fit = happa::nonlinear_least_squares(
     [](const auto& x) { return std::vector{x[0] * x[0] - 2.0}; },
     std::vector<double>{1.0});
+happa::RandomGenerator random(12345);
+auto sample = happa::sample_without_replacement(
+    std::vector<int>{1, 2, 3, 4, 5}, 3, random);
+double average = happa::mean(std::vector<double>{1.0, 2.0, 3.0});
 
 happa::SparseMatrix<double> sparse(A);
 auto result = sparse.solve_conjugate_gradient(rhs);
@@ -126,16 +131,17 @@ Build the optimized x86 benchmarks with GCC:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target happa_vector_bench Happa_Benchmark Happa_Numerics_Benchmark Happa_Signal_Benchmark Happa_Ode_Benchmark Happa_Optimization_Benchmark
+cmake --build build --target happa_vector_bench Happa_Benchmark Happa_Numerics_Benchmark Happa_Signal_Benchmark Happa_Ode_Benchmark Happa_Optimization_Benchmark Happa_Statistics_Benchmark
 ./build/happa_vector_bench --benchmark_filter='BM_Vector(Expression|FusedLoop|TwoPass)'
 ./build/Happa_Benchmark
 ./build/Happa_Numerics_Benchmark
 ./build/Happa_Signal_Benchmark
 ./build/Happa_Ode_Benchmark
 ./build/Happa_Optimization_Benchmark
+./build/Happa_Statistics_Benchmark
 ```
 
-The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. The signal benchmark covers 1D/2D FFT, real FFT, and FFT-based convolution. The ODE benchmark measures adaptive RK45 across increasing state dimensions. The optimization benchmark measures BFGS and Levenberg–Marquardt. To collect hardware counters on Linux:
+The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. The signal benchmark covers 1D/2D FFT, real FFT, and FFT-based convolution. The ODE benchmark measures adaptive RK45 across increasing state dimensions. The optimization benchmark measures BFGS and Levenberg–Marquardt. The statistics benchmark measures descriptive statistics and random sampling. To collect hardware counters on Linux:
 
 ```sh
 perf stat -e cycles,instructions,branches,branch-misses,cache-misses \

@@ -128,6 +128,31 @@ Newton solving. `autodiff_gradient`, `autodiff_value_and_gradient`, and
 `happa::cos`, `happa::exp`, `happa::log`, `happa::sqrt`, `happa::tanh`, and
 `happa::pow` overloads inside differentiable callables.
 
+## Random numbers and statistics
+
+```cpp
+#include <vector>
+
+import happa;
+
+happa::RandomGenerator random(12345);
+const auto draw = random.normal<double>(5.0, 2.0);
+const auto sample = happa::sample_without_replacement(
+    std::vector<int>{1, 2, 3, 4, 5}, 3, random);
+
+const std::vector<double> values{1.0, 2.0, 3.0, 4.0};
+const auto average = happa::mean(values);
+const auto spread = happa::standard_deviation(values);
+```
+
+`RandomGenerator` supports explicit seeding and uniform integer/real, normal,
+exponential, Bernoulli, and Poisson distributions. Sampling helpers provide
+with- and without-replacement selection. Statistics include compensated sum, minimum/maximum, online mean, sample or
+population variance/standard deviation, median, linearly interpolated
+quantiles, covariance, correlation, and root-mean-square. Sample variance,
+standard deviation, covariance, and correlation use the sample convention by
+default; pass `false` to `variance` or `covariance` for population estimates.
+
 ## Error handling
 
 ```cpp

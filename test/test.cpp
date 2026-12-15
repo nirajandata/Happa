@@ -5,6 +5,7 @@
 #include "test_optimization.hpp"
 #include "test_sparse.hpp"
 #include "test_signal.hpp"
+#include "test_statistics.hpp"
 #include "test_vector.hpp"
 
 int main() {
@@ -14,5 +15,6 @@ int main() {
     happa::test::test_optimization();
     happa::test::test_sparse_matrix();
     happa::test::test_signal_processing();
+    happa::test::test_statistics();
     test_vector(); //vector test
 }

@@ -46,13 +46,15 @@ if(HAPPA_BUILD_BENCHMARKS)
     add_executable(Happa_Signal_Benchmark benchmark/benchmark_signal.cpp)
     add_executable(Happa_Ode_Benchmark benchmark/benchmark_ode.cpp)
     add_executable(Happa_Optimization_Benchmark benchmark/benchmark_optimization.cpp)
+    add_executable(Happa_Statistics_Benchmark benchmark/benchmark_statistics.cpp)
     foreach(target IN ITEMS
             Happa_Benchmark
             happa_vector_bench
             Happa_Numerics_Benchmark
             Happa_Signal_Benchmark
             Happa_Ode_Benchmark
-            Happa_Optimization_Benchmark)
+            Happa_Optimization_Benchmark
+            Happa_Statistics_Benchmark)
         target_link_libraries(${target} PRIVATE happa benchmark::benchmark benchmark::benchmark_main)
     endforeach()
 
@@ -63,7 +65,8 @@ if(HAPPA_BUILD_BENCHMARKS)
                 Happa_Numerics_Benchmark
                 Happa_Signal_Benchmark
                 Happa_Ode_Benchmark
-                Happa_Optimization_Benchmark)
+                Happa_Optimization_Benchmark
+                Happa_Statistics_Benchmark)
             target_compile_options(${target} PRIVATE -O3)
         endforeach()
     endif()
