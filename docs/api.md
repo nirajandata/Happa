@@ -162,18 +162,25 @@ auto root = happa::bisect_root(
 
 `nonlinear_least_squares` uses adaptive Levenberg–Marquardt trust-region
 damping; `minimize_bfgs` and `minimize_gradient_descent` use Armijo
-backtracking. These solvers use forward-mode derivatives for compatible generic
-callables and finite differences otherwise. `solve_root` applies damped Newton
-steps to square systems, while `bisect_root` provides bracketed scalar root
-finding. Solver failures throw `HappaError` subclasses such as
-`ConvergenceError`, `DimensionMismatchError`, and `RankDeficientError`.
+backtracking. These solvers automatically use reverse mode, then forward mode,
+for compatible generic callables, and finite differences otherwise.
+`solve_root` applies damped Newton steps to square systems, while `bisect_root`
+provides bracketed scalar root finding. Solver failures throw `HappaError`
+subclasses such as `ConvergenceError`, `DimensionMismatchError`, and
+`RankDeficientError`.
 
 Generic callables that accept `happa::Dual<T>` parameters automatically use
 forward-mode derivatives in least-squares fitting, BFGS, gradient descent, and
-Newton solving. `autodiff_gradient`, `autodiff_value_and_gradient`, and
-`autodiff_jacobian` are also available directly. Use the `happa::sin`,
-`happa::cos`, `happa::exp`, `happa::log`, `happa::sqrt`, `happa::tanh`, and
-`happa::pow` overloads inside differentiable callables.
+Newton solving. Callables accepting `happa::Reverse<T>` use reverse mode, which
+is typically preferable for scalar objectives with many parameters.
+`reverse_gradient`, `reverse_value_and_gradient`, and `reverse_jacobian`
+provide direct access; each reverse-mode derivative evaluation records an
+operation tape. For explicit tape control, create `ReverseTape<T>` variables
+and call `tape.gradient(output, variables)`. `autodiff_gradient`,
+`autodiff_value_and_gradient`, and
+`autodiff_jacobian` provide forward mode. Use the `happa::sin`, `happa::cos`,
+`happa::exp`, `happa::log`, `happa::sqrt`, `happa::tanh`, and `happa::pow`
+overloads inside differentiable callables.
 
 ## Random numbers and statistics
 

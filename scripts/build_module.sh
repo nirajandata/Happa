@@ -15,6 +15,8 @@ cd "$build_dir"
 "$compiler" -std=c++26 -fmodules-ts -x c++-header \
     -I"$repo/include" -c "$repo/include/Happa/AutomaticDifferentiation.hpp"
 "$compiler" -std=c++26 -fmodules-ts -x c++-header \
+    -I"$repo/include" -c "$repo/include/Happa/ReverseDifferentiation.hpp"
+"$compiler" -std=c++26 -fmodules-ts -x c++-header \
     -I"$repo/include" -c "$repo/include/Happa/Vector.hpp"
 "$compiler" -std=c++26 -fmodules-ts -x c++-header \
     -I"$repo/include" -c "$repo/include/Happa/SparseMatrix.hpp"

@@ -2,6 +2,7 @@
 
 #include "Happa/Error.hpp"
 #include "Happa/AutomaticDifferentiation.hpp"
+#include "Happa/ReverseDifferentiation.hpp"
 #include "Happa/Matrix.hpp"
 
 #include <algorithm>
@@ -225,7 +226,17 @@ Matrix<T> jacobian(
     const OptimizationOptions<T>& options,
     std::size_t& evaluations) {
     using DualVector = std::vector<Dual<T>>;
-    if constexpr (requires(Function& callable, const DualVector& values) {
+    using ReverseVector = std::vector<Reverse<T>>;
+    if constexpr (requires(Function& callable, const ReverseVector& values) {
+                      { std::invoke(callable, values) }
+                          -> std::same_as<ReverseVector>;
+                  }) {
+        ++evaluations;
+        auto result = reverse_jacobian(function, parameters);
+        if (result.rows != residual.size())
+            throw DimensionMismatchError("Residual function changed its output size.");
+        return result;
+    } else if constexpr (requires(Function& callable, const DualVector& values) {
                       { std::invoke(callable, values) } -> std::same_as<DualVector>;
                   }) {
         ++evaluations;
@@ -275,7 +286,14 @@ std::vector<T> gradient(
     const OptimizationOptions<T>& options,
     std::size_t& evaluations) {
     using DualVector = std::vector<Dual<T>>;
-    if constexpr (requires(Function& callable, const DualVector& values) {
+    using ReverseVector = std::vector<Reverse<T>>;
+    if constexpr (requires(Function& callable, const ReverseVector& values) {
+                      { std::invoke(callable, values) } -> std::same_as<Reverse<T>>;
+                  }) {
+        ++evaluations;
+        auto result = reverse_value_and_gradient(function, parameters);
+        return std::move(result.second);
+    } else if constexpr (requires(Function& callable, const DualVector& values) {
                       { std::invoke(callable, values) } -> std::same_as<Dual<T>>;
                   }) {
         ++evaluations;
