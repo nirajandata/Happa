@@ -86,7 +86,8 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - `SparseMatrix<T>` stores CSR data, supports transpose, addition, subtraction, sparse-sparse and sparse-dense multiplication, and solves symmetric positive-definite systems with conjugate gradient.
 - `solve_preconditioned_conjugate_gradient(rhs)` adds Jacobi diagonal preconditioning to sparse conjugate gradient.
 - Sparse nonsymmetric systems support BiCGSTAB and restarted GMRES.
-- `solve_ilu0(rhs)` and `solve_ic0(rhs)` provide incomplete-LU and incomplete-Cholesky-style triangular solves; `reverse_cuthill_mckee()` and `permute()` support sparse fill-reducing reordering.
+- `factor_ilu0()` and `factor_ic0()` provide reusable CSR-backed triangular solves without dense factorization storage; `reverse_cuthill_mckee()` and `permute()` support sparse fill-reducing reordering.
+- Sparse symmetric and general eigenproblems support Lanczos and Arnoldi Ritz eigenpairs with residual estimates and convergence reporting.
 - Signal processing includes arbitrary-length complex FFTs, rectangular 2D FFTs, real half-spectrum transforms, FFT-based linear convolution, and rectangular, Hann, Hamming, and Blackman windows.
 - Adaptive Dormand–Prince RK45 integrates systems of ODEs with configurable tolerances, event detection, terminal events, backward integration, and dense output.
 - Nonlinear least squares uses Levenberg–Marquardt damping; BFGS and gradient descent provide gradient-based minimization, with Newton and bisection root solvers.

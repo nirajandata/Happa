@@ -26,6 +26,83 @@ public:
         T value;
     };
 
+    struct ILU0Factorization {
+        std::size_t size{};
+        std::vector<std::size_t> row_offsets;
+        std::vector<std::size_t> column_indices;
+        std::vector<std::size_t> diagonal_positions;
+        std::vector<T> factors;
+
+        [[nodiscard]] std::vector<T> solve(
+            std::span<const T> right_hand_side) const
+            requires std::floating_point<T> {
+            if (right_hand_side.size() != size)
+                throw DimensionMismatchError("ILU0 right-hand side size mismatch.");
+            for (const auto value : right_hand_side) {
+                if (!std::isfinite(value))
+                    throw NonFiniteError("ILU0 right-hand side must be finite.");
+            }
+
+            std::vector<T> solution(right_hand_side.begin(), right_hand_side.end());
+            for (std::size_t i = 0; i < size; ++i) {
+                for (std::size_t index = row_offsets[i];
+                     index < diagonal_positions[i]; ++index)
+                    solution[i] -= factors[index] * solution[column_indices[index]];
+            }
+            for (std::size_t i = size; i-- > 0;) {
+                for (std::size_t index = diagonal_positions[i] + 1;
+                     index < row_offsets[i + 1]; ++index)
+                    solution[i] -= factors[index] * solution[column_indices[index]];
+                solution[i] /= factors[diagonal_positions[i]];
+            }
+            return solution;
+        }
+    };
+
+    struct IC0Factorization {
+        std::size_t size{};
+        std::vector<std::size_t> row_offsets;
+        std::vector<std::size_t> column_indices;
+        std::vector<std::size_t> diagonal_positions;
+        std::vector<T> factors;
+        std::vector<std::size_t> transpose_offsets;
+        std::vector<std::size_t> transpose_rows;
+        std::vector<T> transpose_values;
+
+        [[nodiscard]] std::vector<T> solve(
+            std::span<const T> right_hand_side) const
+            requires std::floating_point<T> {
+            if (right_hand_side.size() != size)
+                throw DimensionMismatchError("IC0 right-hand side size mismatch.");
+            for (const auto value : right_hand_side) {
+                if (!std::isfinite(value))
+                    throw NonFiniteError("IC0 right-hand side must be finite.");
+            }
+
+            std::vector<T> intermediate(size, T{0});
+            for (std::size_t i = 0; i < size; ++i) {
+                auto value = right_hand_side[i];
+                for (std::size_t index = row_offsets[i];
+                     index < diagonal_positions[i]; ++index)
+                    value -= factors[index] * intermediate[column_indices[index]];
+                intermediate[i] = value / factors[diagonal_positions[i]];
+            }
+
+            std::vector<T> solution(size, T{0});
+            for (std::size_t i = size; i-- > 0;) {
+                auto value = intermediate[i];
+                for (std::size_t index = transpose_offsets[i];
+                     index < transpose_offsets[i + 1]; ++index) {
+                    const auto row = transpose_rows[index];
+                    if (row > i)
+                        value -= transpose_values[index] * solution[row];
+                }
+                solution[i] = value / factors[diagonal_positions[i]];
+            }
+            return solution;
+        }
+    };
+
     SparseMatrix() : row_offsets_(1, 0) {}
 
     SparseMatrix(std::size_t row_count, std::size_t column_count, std::vector<Triplet> entries)
@@ -610,72 +687,87 @@ public:
         throw ConvergenceError("GMRES did not converge within max_iterations");
     }
 
-    [[nodiscard]] std::vector<T> solve_ilu0(
-        std::span<const T> right_hand_side
-    ) const requires std::floating_point<T> {
+    [[nodiscard]] ILU0Factorization factor_ilu0() const
+        requires std::floating_point<T> {
         if (rows != cols)
-            throw std::invalid_argument("ILU0 requires a square matrix");
-        if (right_hand_side.size() != rows)
-            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
-        validate_vector(right_hand_side);
-        for (const auto value : values_) {
-            if (!std::isfinite(value))
-                throw std::invalid_argument("ILU0 requires finite matrix values");
-        }
+            throw DimensionMismatchError("ILU0 requires a square matrix.");
 
-        std::vector<std::vector<T>> lu(rows, std::vector<T>(rows, T{0}));
-        std::vector<std::vector<bool>> pattern(rows, std::vector<bool>(rows, false));
-        for (std::size_t i = 0; i < rows; ++i) {
-            for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
-                const auto j = column_indices_[index];
-                lu[i][j] = values_[index];
-                pattern[i][j] = true;
-            }
-        }
-
-        for (std::size_t k = 0; k < rows; ++k) {
-            if (lu[k][k] == T{0})
-                throw std::runtime_error("ILU0 encountered a zero pivot");
-            for (std::size_t i = k + 1; i < rows; ++i) {
-                if (!pattern[i][k]) continue;
-                lu[i][k] /= lu[k][k];
-                for (std::size_t j = k + 1; j < rows; ++j) {
-                    if (pattern[i][j])
-                        lu[i][j] -= lu[i][k] * lu[k][j];
-                }
-            }
-        }
-
-        std::vector<T> solution(rows, T{0});
-        for (std::size_t i = 0; i < rows; ++i) {
-            T value = right_hand_side[i];
-            for (std::size_t j = 0; j < i; ++j)
-                value -= lu[i][j] * solution[j];
-            solution[i] = value;
-        }
-        for (std::size_t i = rows; i-- > 0;) {
-            T value = solution[i];
-            for (std::size_t j = i + 1; j < rows; ++j)
-                value -= lu[i][j] * solution[j];
-            if (lu[i][i] == T{0})
-                throw std::runtime_error("ILU0 encountered a zero diagonal");
-            solution[i] = value / lu[i][i];
-        }
-        return solution;
-    }
-
-    [[nodiscard]] std::vector<T> solve_ic0(
-        std::span<const T> right_hand_side
-    ) const requires std::floating_point<T> {
-        if (rows != cols)
-            throw std::invalid_argument("IC0 requires a square matrix");
-        if (right_hand_side.size() != rows)
-            throw std::invalid_argument("Dimension mismatch with sparse matrix vector");
-        validate_vector(right_hand_side);
+        ILU0Factorization factorization{
+            .size = rows,
+            .row_offsets = row_offsets_,
+            .column_indices = column_indices_,
+            .diagonal_positions = std::vector<std::size_t>(rows),
+            .factors = values_
+        };
         T scale{};
         for (const auto value : values_) {
             if (!std::isfinite(value))
-                throw std::invalid_argument("IC0 requires finite matrix values");
+                throw NonFiniteError("ILU0 requires finite matrix values.");
+            scale = std::max(scale, std::abs(value));
+        }
+
+        const auto pivot_tolerance = std::numeric_limits<T>::epsilon()
+            * scale * static_cast<T>(std::max(std::size_t{1}, rows)) * T{8};
+        for (std::size_t i = 0; i < rows; ++i) {
+            const auto first = factorization.column_indices.begin()
+                + static_cast<std::ptrdiff_t>(row_offsets_[i]);
+            const auto last = factorization.column_indices.begin()
+                + static_cast<std::ptrdiff_t>(row_offsets_[i + 1]);
+            const auto diagonal = std::lower_bound(first, last, i);
+            if (diagonal == last || *diagonal != i)
+                throw RankDeficientError("ILU0 requires a stored diagonal entry.");
+            factorization.diagonal_positions[i] =
+                static_cast<std::size_t>(diagonal - factorization.column_indices.begin());
+
+            for (auto position = row_offsets_[i];
+                 position < factorization.diagonal_positions[i]; ++position) {
+                const auto pivot_row = factorization.column_indices[position];
+                const auto pivot_position =
+                    factorization.diagonal_positions[pivot_row];
+                const auto pivot = factorization.factors[pivot_position];
+                if (!std::isfinite(pivot) || std::abs(pivot) <= pivot_tolerance)
+                    throw RankDeficientError("ILU0 encountered a zero or unstable pivot.");
+
+                factorization.factors[position] /= pivot;
+                const auto multiplier = factorization.factors[position];
+                for (auto upper = pivot_position + 1;
+                     upper < row_offsets_[pivot_row + 1]; ++upper) {
+                    const auto column = factorization.column_indices[upper];
+                    const auto target = std::lower_bound(
+                        factorization.column_indices.begin()
+                            + static_cast<std::ptrdiff_t>(position + 1),
+                        last, column);
+                    if (target != last && *target == column) {
+                        const auto target_index = static_cast<std::size_t>(
+                            target - factorization.column_indices.begin());
+                        factorization.factors[target_index] -=
+                            multiplier * factorization.factors[upper];
+                    }
+                }
+            }
+            const auto diagonal_value =
+                factorization.factors[factorization.diagonal_positions[i]];
+            if (!std::isfinite(diagonal_value)
+                || std::abs(diagonal_value) <= pivot_tolerance)
+                throw RankDeficientError("ILU0 encountered a zero or unstable pivot.");
+        }
+        return factorization;
+    }
+
+    [[nodiscard]] std::vector<T> solve_ilu0(
+        std::span<const T> right_hand_side
+    ) const requires std::floating_point<T> {
+        return factor_ilu0().solve(right_hand_side);
+    }
+
+    [[nodiscard]] IC0Factorization factor_ic0() const
+        requires std::floating_point<T> {
+        if (rows != cols)
+            throw DimensionMismatchError("IC0 requires a square matrix.");
+        T scale{};
+        for (const auto value : values_) {
+            if (!std::isfinite(value))
+                throw NonFiniteError("IC0 requires finite matrix values.");
             scale = std::max(scale, std::abs(value));
         }
         const T symmetry_tolerance = std::numeric_limits<T>::epsilon()
@@ -684,59 +776,111 @@ public:
             for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
                 const auto j = column_indices_[index];
                 if (std::abs(values_[index] - (*this)(j, i)) > symmetry_tolerance)
-                    throw std::invalid_argument("IC0 requires a symmetric matrix");
+                    throw HappaError("IC0 requires a symmetric matrix.");
             }
         }
 
-        std::vector<std::vector<T>> lower(rows, std::vector<T>(rows, T{0}));
-        std::vector<std::vector<bool>> pattern(rows, std::vector<bool>(rows, false));
+        IC0Factorization factorization;
+        factorization.size = rows;
+        factorization.row_offsets.assign(rows + 1, 0);
+        factorization.diagonal_positions.resize(rows);
         for (std::size_t i = 0; i < rows; ++i) {
             for (std::size_t index = row_offsets_[i]; index < row_offsets_[i + 1]; ++index) {
-                const auto j = column_indices_[index];
-                if (j <= i) {
-                    lower[i][j] = values_[index];
-                    pattern[i][j] = true;
-                }
+                if (column_indices_[index] <= i)
+                    ++factorization.row_offsets[i + 1];
             }
+        }
+        std::partial_sum(factorization.row_offsets.begin(),
+                         factorization.row_offsets.end(),
+                         factorization.row_offsets.begin());
+        factorization.column_indices.reserve(factorization.row_offsets.back());
+        factorization.factors.reserve(factorization.row_offsets.back());
+        for (std::size_t i = 0; i < rows; ++i) {
+            bool found_diagonal = false;
+            for (std::size_t index = row_offsets_[i];
+                 index < row_offsets_[i + 1]; ++index) {
+                const auto column = column_indices_[index];
+                if (column > i)
+                    break;
+                if (column == i) {
+                    factorization.diagonal_positions[i] =
+                        factorization.column_indices.size();
+                    found_diagonal = true;
+                }
+                factorization.column_indices.push_back(column);
+                factorization.factors.push_back(values_[index]);
+            }
+            if (!found_diagonal)
+                throw NotPositiveDefiniteError("IC0 requires a stored diagonal entry.");
         }
 
         for (std::size_t i = 0; i < rows; ++i) {
-            for (std::size_t j = 0; j <= i; ++j) {
-                if (!pattern[i][j]) continue;
-                T value = lower[i][j];
-                for (std::size_t k = 0; k < j; ++k) {
-                    if (pattern[i][k] && pattern[j][k])
-                        value -= lower[i][k] * lower[j][k];
+            for (auto position = factorization.row_offsets[i];
+                 position < factorization.diagonal_positions[i]; ++position) {
+                const auto j = factorization.column_indices[position];
+                auto left = factorization.row_offsets[i];
+                auto right = factorization.row_offsets[j];
+                auto value = factorization.factors[position];
+                while (left < position && right < factorization.diagonal_positions[j]) {
+                    const auto left_column = factorization.column_indices[left];
+                    const auto right_column = factorization.column_indices[right];
+                    if (left_column >= j || right_column >= j)
+                        break;
+                    if (left_column == right_column) {
+                        value -= factorization.factors[left]
+                               * factorization.factors[right];
+                        ++left;
+                        ++right;
+                    } else if (left_column < right_column) {
+                        ++left;
+                    } else {
+                        ++right;
+                    }
                 }
-                if (i == j) {
-                    if (value <= T{0})
-                        throw std::runtime_error("IC0 encountered a non-positive pivot");
-                    lower[i][j] = std::sqrt(value);
-                } else {
-                    if (lower[j][j] == T{0})
-                        throw std::runtime_error("IC0 encountered a zero pivot");
-                    lower[i][j] = value / lower[j][j];
-                }
+                const auto pivot =
+                    factorization.factors[factorization.diagonal_positions[j]];
+                if (!std::isfinite(pivot) || pivot <= T{0})
+                    throw NotPositiveDefiniteError("IC0 encountered a non-positive pivot.");
+                factorization.factors[position] = value / pivot;
             }
+            auto diagonal_value = factorization.factors[
+                factorization.diagonal_positions[i]];
+            for (auto index = factorization.row_offsets[i];
+                 index < factorization.diagonal_positions[i]; ++index)
+                diagonal_value -= factorization.factors[index]
+                                * factorization.factors[index];
+            if (!std::isfinite(diagonal_value) || diagonal_value <= T{0})
+                throw NotPositiveDefiniteError("IC0 encountered a non-positive pivot.");
+            factorization.factors[factorization.diagonal_positions[i]] =
+                std::sqrt(diagonal_value);
         }
 
-        std::vector<T> intermediate(rows, T{0});
+        factorization.transpose_offsets.assign(rows + 1, 0);
+        for (std::size_t index = 0; index < factorization.column_indices.size(); ++index)
+            ++factorization.transpose_offsets[factorization.column_indices[index] + 1];
+        std::partial_sum(factorization.transpose_offsets.begin(),
+                         factorization.transpose_offsets.end(),
+                         factorization.transpose_offsets.begin());
+        auto next = factorization.transpose_offsets;
+        factorization.transpose_rows.resize(factorization.factors.size());
+        factorization.transpose_values.resize(factorization.factors.size());
         for (std::size_t i = 0; i < rows; ++i) {
-            T value = right_hand_side[i];
-            for (std::size_t j = 0; j < i; ++j)
-                value -= lower[i][j] * intermediate[j];
-            if (lower[i][i] == T{0})
-                throw std::runtime_error("IC0 encountered a zero diagonal");
-            intermediate[i] = value / lower[i][i];
+            for (auto index = factorization.row_offsets[i];
+                 index < factorization.row_offsets[i + 1]; ++index) {
+                const auto column = factorization.column_indices[index];
+                const auto destination = next[column]++;
+                factorization.transpose_rows[destination] = i;
+                factorization.transpose_values[destination] =
+                    factorization.factors[index];
+            }
         }
-        std::vector<T> solution(rows, T{0});
-        for (std::size_t i = rows; i-- > 0;) {
-            T value = intermediate[i];
-            for (std::size_t j = i + 1; j < rows; ++j)
-                value -= lower[j][i] * solution[j];
-            solution[i] = value / lower[i][i];
-        }
-        return solution;
+        return factorization;
+    }
+
+    [[nodiscard]] std::vector<T> solve_ic0(
+        std::span<const T> right_hand_side
+    ) const requires std::floating_point<T> {
+        return factor_ic0().solve(right_hand_side);
     }
 
     [[nodiscard]] std::vector<std::size_t> reverse_cuthill_mckee() const {

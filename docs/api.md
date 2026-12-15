@@ -34,6 +34,16 @@ auto GMRES = A.solve_gmres(rhs);
 
 CG and PCG require symmetric positive-definite matrices. BiCGSTAB and GMRES support nonsymmetric matrices. ILU0 and IC0 produce triangular sparse preconditioner solves.
 
+`factor_ilu0()` and `factor_ic0()` return reusable CSR-backed factors; their
+`solve(rhs)` methods apply the corresponding triangular preconditioner without
+dense matrix temporaries. `lanczos_eigenpairs(A, count)` computes the smallest
+algebraic Ritz eigenpairs of a symmetric sparse matrix, while
+`arnoldi_eigenpairs(A, count)` computes eigenpairs of a general sparse matrix
+ordered by decreasing eigenvalue magnitude. Both return eigenvectors,
+residual norms, iteration counts, and a convergence flag. The optional
+iteration limit, tolerance, and starting vector can be supplied as later
+arguments; a nonconverged result is reported rather than silently accepted.
+
 ## FFT and signal processing
 
 ```cpp

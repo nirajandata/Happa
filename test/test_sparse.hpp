@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Happa/SparseMatrix.hpp"
+#include "Happa/IterativeEigen.hpp"
 #include <cassert>
 #include <cmath>
 #include <print>
@@ -88,12 +88,80 @@ inline void test_sparse_matrix() {
     for (std::size_t i = 0; i < gmres_solution.size(); ++i)
         assert(is_near(gmres_solution[i], nonsymmetric_solution[i]));
 
-    const auto ilu0_solution = sparse.solve_ilu0(right_hand_side);
+    const auto ilu0 = sparse.factor_ilu0();
+    assert(ilu0.factors.size() == sparse.nnz());
+    const auto ilu0_solution = ilu0.solve(right_hand_side);
     for (std::size_t i = 0; i < ilu0_solution.size(); ++i)
         assert(std::isfinite(ilu0_solution[i]));
-    const auto ic0_solution = sparse.solve_ic0(right_hand_side);
+    const auto ic0 = sparse.factor_ic0();
+    assert(ic0.factors.size() <= sparse.nnz());
+    const auto ic0_solution = ic0.solve(right_hand_side);
     for (std::size_t i = 0; i < ic0_solution.size(); ++i)
         assert(std::isfinite(ic0_solution[i]));
+    const auto repeated_ic0_solution = ic0.solve(right_hand_side);
+    assert(repeated_ic0_solution == ic0_solution);
+    assert(sparse.solve_ilu0(right_hand_side) == ilu0_solution);
+    assert(sparse.solve_ic0(right_hand_side) == ic0_solution);
+
+    const SparseMatrix<double> eigen_matrix(4, 4, {
+        {0, 0, 4.0}, {0, 1, -1.0},
+        {1, 0, -1.0}, {1, 1, 3.0}, {1, 2, -1.0},
+        {2, 1, -1.0}, {2, 2, 2.0}, {2, 3, -1.0},
+        {3, 2, -1.0}, {3, 3, 1.0}
+    });
+    const auto dense_eigenvalues = eigen_matrix.to_dense().symmetric_eigen().first;
+    const auto lanczos = lanczos_eigenpairs(eigen_matrix, 2, 4, 1e-10);
+    assert(lanczos.converged);
+    assert(lanczos.eigenvalues.size() == 2);
+    assert(is_near(lanczos.eigenvalues[0], dense_eigenvalues[0], 1e-8));
+    assert(is_near(lanczos.eigenvalues[1], dense_eigenvalues[1], 1e-8));
+    for (std::size_t pair = 0; pair < lanczos.eigenvalues.size(); ++pair) {
+        std::vector<double> eigenvector(eigen_matrix.rows);
+        for (std::size_t row = 0; row < eigen_matrix.rows; ++row)
+            eigenvector[row] = lanczos.eigenvectors(row, pair);
+        const auto product = eigen_matrix.multiply(eigenvector);
+        auto residual_norm = 0.0;
+        for (std::size_t row = 0; row < eigen_matrix.rows; ++row)
+            residual_norm = std::hypot(
+                residual_norm,
+                product[row] - lanczos.eigenvalues[pair] * eigenvector[row]);
+        assert(residual_norm < 1e-8);
+        assert(is_near(residual_norm, lanczos.residual_norms[pair], 1e-8));
+    }
+
+    const SparseMatrix<double> nonsymmetric_eigen_matrix(3, 3, {
+        {0, 0, 4.0}, {0, 1, 1.0},
+        {1, 1, 2.0}, {1, 2, 1.0},
+        {2, 2, 1.0}
+    });
+    const auto arnoldi =
+        arnoldi_eigenpairs(nonsymmetric_eigen_matrix, 1, 3, 1e-9);
+    assert(arnoldi.converged);
+    assert(arnoldi.eigenvalues.size() == 1);
+    assert(is_near(arnoldi.eigenvalues[0].real(), 4.0, 1e-8));
+    assert(is_near(arnoldi.eigenvalues[0].imag(), 0.0, 1e-8));
+    assert(arnoldi.residual_norms[0] < 1e-8);
+
+    const SparseMatrix<double> rotation(2, 2, {
+        {0, 1, -1.0}, {1, 0, 1.0}
+    });
+    const auto complex_arnoldi = arnoldi_eigenpairs(
+        rotation, 2, 2, 1e-9, std::vector<double>{1.0, 0.0});
+    assert(complex_arnoldi.converged);
+    assert(complex_arnoldi.eigenvalues.size() == 2);
+    for (const auto eigenvalue : complex_arnoldi.eigenvalues)
+        assert(is_near(std::abs(eigenvalue), 1.0, 1e-8));
+    for (const auto residual_norm : complex_arnoldi.residual_norms)
+        assert(residual_norm < 1e-8);
+
+    bool rejected_nonsymmetric_lanczos = false;
+    try {
+        static_cast<void>(lanczos_eigenpairs(
+            nonsymmetric_eigen_matrix, 1));
+    } catch (const HappaError&) {
+        rejected_nonsymmetric_lanczos = true;
+    }
+    assert(rejected_nonsymmetric_lanczos);
 
     const auto permutation = sparse.reverse_cuthill_mckee();
     assert(permutation.size() == sparse.rows);
@@ -134,6 +202,26 @@ inline void test_sparse_matrix() {
         rejected_non_positive_definite = true;
     }
     assert(rejected_non_positive_definite);
+
+    std::vector<SparseMatrix<double>::Triplet> banded_entries;
+    constexpr std::size_t banded_size = 1024;
+    banded_entries.reserve(banded_size * 3 - 2);
+    for (std::size_t i = 0; i < banded_size; ++i) {
+        banded_entries.push_back({i, i, 4.0});
+        if (i != 0)
+            banded_entries.push_back({i, i - 1, -1.0});
+        if (i + 1 < banded_size)
+            banded_entries.push_back({i, i + 1, -1.0});
+    }
+    SparseMatrix<double> banded(banded_size, banded_size,
+                                std::move(banded_entries));
+    const auto banded_ilu = banded.factor_ilu0();
+    const auto banded_ic = banded.factor_ic0();
+    assert(banded_ilu.factors.size() == banded.nnz());
+    assert(banded_ic.factors.size() <= banded.nnz());
+    const std::vector<double> banded_rhs(banded_size, 1.0);
+    assert(banded_ilu.solve(banded_rhs).size() == banded_size);
+    assert(banded_ic.solve(banded_rhs).size() == banded_size);
 
     std::println("[PASS] CSR sparse storage, multiplication and conjugate-gradient solve correct.");
 }
