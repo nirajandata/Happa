@@ -10,3 +10,5 @@ export import "Happa/Signal.hpp";
 export import "Happa/Ode.hpp";
 export import "Happa/Optimization.hpp";
 export import "Happa/Statistics.hpp";
+export import "Happa/Interpolation.hpp";
+export import "Happa/Quadrature.hpp";

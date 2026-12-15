@@ -88,6 +88,8 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - Sparse nonsymmetric systems support BiCGSTAB and restarted GMRES.
 - `factor_ilu0()` and `factor_ic0()` provide reusable CSR-backed triangular solves without dense factorization storage; `reverse_cuthill_mckee()` and `permute()` support sparse fill-reducing reordering.
 - Sparse symmetric and general eigenproblems support Lanczos and Arnoldi Ritz eigenpairs with residual estimates and convergence reporting.
+- `CubicSpline<T>` and shape-preserving `PchipInterpolator<T>` provide interpolation and derivatives, with explicit extrapolation policies.
+- Adaptive 7/15 Gauss–Kronrod quadrature returns an error estimate, evaluation count, and convergence status.
 - Signal processing includes arbitrary-length complex FFTs, rectangular 2D FFTs, real half-spectrum transforms, FFT-based linear convolution, and rectangular, Hann, Hamming, and Blackman windows.
 - Adaptive Dormand–Prince RK45 integrates systems of ODEs with configurable tolerances, event detection, terminal events, backward integration, and dense output.
 - Nonlinear least squares uses Levenberg–Marquardt damping; BFGS and gradient descent provide gradient-based minimization, with Newton and bisection root solvers.

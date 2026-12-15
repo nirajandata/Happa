@@ -21,6 +21,43 @@ Floating-point decompositions reject non-finite input. Factorization and solver 
 - `happa::ConvergenceError`
 - `happa::NumericalBreakdownError`
 
+## Interpolation
+
+```cpp
+import happa;
+
+const std::vector<double> x{0.0, 1.0, 2.0, 3.0};
+const std::vector<double> y{0.0, 1.0, 1.5, 2.0};
+happa::CubicSpline<double> smooth(x, y);
+happa::PchipInterpolator<double> monotone(x, y);
+const auto estimate = monotone(1.5);
+const auto slope = monotone.derivative(1.5);
+```
+
+`CubicSpline<T>` builds a natural cubic spline and `PchipInterpolator<T>`
+builds a shape-preserving piecewise cubic Hermite interpolator. Both expose
+`operator()`, `derivative()`, and their sample `knots()`. Sample coordinates
+must be finite and strictly increasing. Queries outside the sample range throw
+by default; pass `ExtrapolationPolicy::Clamp` or `ExtrapolationPolicy::Linear`
+to select constant or endpoint-tangent extrapolation.
+
+## Numerical quadrature
+
+```cpp
+import happa;
+
+auto integral = happa::integrate_gauss_kronrod(
+    [](double x) { return std::exp(-x * x); },
+    -2.0, 2.0,
+    happa::QuadratureOptions<double>{1e-12, 1e-12, 2048});
+```
+
+`integrate_gauss_kronrod` adaptively applies the embedded 7/15 Gauss–Kronrod
+rule. It returns the value, estimated absolute error, function evaluation and
+interval counts, and a convergence flag. `QuadratureOptions<T>` controls
+absolute and relative tolerances and the maximum number of active intervals;
+check `converged` when the interval limit is reached.
+
 ## Sparse matrices
 
 ```cpp

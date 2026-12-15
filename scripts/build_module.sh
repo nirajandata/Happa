@@ -28,5 +28,9 @@ cd "$build_dir"
     -I"$repo/include" -c "$repo/include/Happa/Optimization.hpp"
 "$compiler" -std=c++26 -fmodules-ts -x c++-header \
     -I"$repo/include" -c "$repo/include/Happa/Statistics.hpp"
+"$compiler" -std=c++26 -fmodules-ts -x c++-header \
+    -I"$repo/include" -c "$repo/include/Happa/Interpolation.hpp"
+"$compiler" -std=c++26 -fmodules-ts -x c++-header \
+    -I"$repo/include" -c "$repo/include/Happa/Quadrature.hpp"
 "$compiler" -std=c++26 -fmodules-ts -I"$repo/include" \
     -fmodule-only -c "$repo/include/Happa/Happa.cpp"
