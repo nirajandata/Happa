@@ -28,6 +28,34 @@ inline void test_ode_solver() {
     assert(near(exponential_solution.evaluate(1.0)[0],
                 exponential_solution.states.back()[0]));
 
+    OdeOptions<double> stiff_options;
+    stiff_options.relative_tolerance = 1e-8;
+    stiff_options.absolute_tolerance = 1e-10;
+    stiff_options.initial_step = 0.05;
+    const auto stiff_solution = integrate_rosenbrock23(
+        [](double time, const OdeState<double>& state) {
+            return OdeState<double>{
+                -1000.0 * (state[0] - std::cos(time)) - std::sin(time)
+            };
+        },
+        0.0, OdeState<double>{1.0}, 1.0, stiff_options);
+    assert(near(stiff_solution.states.back()[0], std::cos(1.0), 2e-6));
+    assert(near(stiff_solution.evaluate(0.5)[0], std::cos(0.5), 2e-5));
+
+    const auto stiff_decay = integrate_rosenbrock23(
+        [](double, const OdeState<double>& state) {
+            return OdeState<double>{-1000.0 * state[0]};
+        },
+        0.0, OdeState<double>{1.0}, 1.0, stiff_options);
+    assert(std::abs(stiff_decay.states.back()[0]) < 1e-9);
+    assert(stiff_decay.times.size() < 1000);
+    const auto autodiff_jacobian_decay = integrate_rosenbrock23(
+        [](double, const auto& state) {
+            return std::vector{-1000.0 * state[0]};
+        },
+        0.0, OdeState<double>{1.0}, 0.1, stiff_options);
+    assert(std::abs(autodiff_jacobian_decay.states.back()[0]) < 1e-9);
+
     const auto time_dependent_solution = integrate_rk45(
         [](double time, const OdeState<double>&) {
             return OdeState<double>{time};
@@ -73,6 +101,19 @@ inline void test_ode_solver() {
     assert(near(continuing_solution.events.front().time, 1.0));
     assert(near(continuing_solution.states.back()[0], 3.0));
 
+    const auto stiff_terminal_solution = integrate_rosenbrock23(
+        constant_derivative, 0.0, OdeState<double>{0.0}, 5.0,
+        event_options, {terminal_event});
+    assert(stiff_terminal_solution.terminated_by_event);
+    assert(stiff_terminal_solution.events.size() == 1);
+    assert(near(stiff_terminal_solution.events.front().time, 2.0));
+    assert(near(stiff_terminal_solution.evaluate(1.25)[0], 1.25));
+    const auto stiff_backward_solution = integrate_rosenbrock23(
+        constant_derivative, 1.0, OdeState<double>{1.0}, 0.0,
+        event_options);
+    assert(near(stiff_backward_solution.states.back()[0], 0.0));
+    assert(near(stiff_backward_solution.evaluate(0.5)[0], 0.5));
+
     auto decreasing_event = nonterminal_event;
     decreasing_event.direction = -1;
     const auto direction_filtered_solution = integrate_rk45(
@@ -115,6 +156,15 @@ inline void test_ode_solver() {
         rejected_wrong_derivative_size = true;
     }
     assert(rejected_wrong_derivative_size);
+    bool rejected_wrong_rosenbrock_derivative_size = false;
+    try {
+        static_cast<void>(integrate_rosenbrock23(
+            [](double, const OdeState<double>&) { return OdeState<double>{}; },
+            0.0, OdeState<double>{1.0}, 1.0));
+    } catch (const DimensionMismatchError&) {
+        rejected_wrong_rosenbrock_derivative_size = true;
+    }
+    assert(rejected_wrong_rosenbrock_derivative_size);
 }
 
 }

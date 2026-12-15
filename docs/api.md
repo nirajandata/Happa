@@ -118,6 +118,8 @@ const auto derivative = [](double, const std::vector<double>& state) {
 auto solution = happa::integrate_rk45(
     derivative, 0.0, std::vector<double>{1.0}, 1.0);
 auto midpoint = solution.evaluate(0.5);
+auto stiff_solution = happa::integrate_rosenbrock23(
+    derivative, 0.0, std::vector<double>{1.0}, 1.0);
 
 happa::OdeEvent<double> hit_level{
     .function = [](double, const std::vector<double>& state) {
@@ -130,13 +132,16 @@ auto stopped = happa::integrate_rk45(
     derivative, 0.0, std::vector<double>{1.0}, 5.0, {}, {hit_level});
 ```
 
-`integrate_rk45` uses adaptive Dormand–Prince 5(4) steps, with configurable
-absolute/relative tolerances and step bounds in `OdeOptions<T>`. `OdeSolution<T>`
-contains accepted time/state samples and dense output for evaluating between
-them. Events support rising, falling, or either-direction crossings; terminal
-events stop at the interpolated root, and nonterminal events are recorded in
-`solution.events`. Event direction follows integration progress, including when
-integrating backward.
+`integrate_rk45` uses adaptive Dormand–Prince 5(4) steps for nonstiff systems.
+`integrate_rosenbrock23` uses an adaptive linearly implicit second-order
+Rosenbrock method with step-doubling error control for stiff systems. Both take
+`OdeOptions<T>` for tolerances and step bounds and return `OdeSolution<T>` with
+accepted samples and dense output. Both support rising, falling, or either-
+direction event crossings; terminal events stop at the interpolated root, and
+nonterminal events are recorded in `solution.events`, including for backward
+integration. Rosenbrock23 forms the state Jacobian with compatible forward-
+mode or reverse-mode callables, falling back to finite differences, and uses
+dense LU solves for its linearly implicit stages.
 
 ## Optimization and nonlinear solving
 

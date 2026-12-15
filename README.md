@@ -91,7 +91,7 @@ Benchmarked using Google Benchmark on matrix multiplication.
 - `CubicSpline<T>` and shape-preserving `PchipInterpolator<T>` provide interpolation and derivatives, with explicit extrapolation policies.
 - Adaptive 7/15 Gauss–Kronrod quadrature returns an error estimate, evaluation count, and convergence status.
 - Signal processing includes arbitrary-length complex FFTs, rectangular 2D FFTs, real half-spectrum transforms, FFT-based linear convolution, and rectangular, Hann, Hamming, and Blackman windows.
-- Adaptive Dormand–Prince RK45 integrates systems of ODEs with configurable tolerances, event detection, terminal events, backward integration, and dense output.
+- Adaptive Dormand–Prince RK45 and linearly implicit Rosenbrock23 integrate ODE systems with configurable tolerances, event detection, backward integration, and dense output; Rosenbrock23 targets stiff systems.
 - Nonlinear least squares uses Levenberg–Marquardt damping; BFGS and gradient descent provide gradient-based minimization, with Newton and bisection root solvers.
 - Forward-mode `Dual<T>` and tape-based reverse-mode `Reverse<T>` automatic differentiation provide gradients and Jacobians; optimization solvers select the compatible mode automatically.
 - Seedable random generation provides uniform, normal, exponential, Bernoulli, and Poisson draws plus sampling with or without replacement; statistics include sum, min/max, mean, variance, standard deviation, median, quantiles, covariance, correlation, and RMS.
@@ -144,7 +144,7 @@ cmake --build build --target happa_vector_bench Happa_Benchmark Happa_Numerics_B
 ./build/Happa_Statistics_Benchmark
 ```
 
-The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. The signal benchmark covers 1D/2D FFT, real FFT, and FFT-based convolution. The ODE benchmark measures adaptive RK45 across increasing state dimensions. The optimization benchmark compares BFGS and Levenberg–Marquardt with finite differences, forward-mode AD, and reverse-mode AD. The statistics benchmark measures descriptive statistics and random sampling. To collect hardware counters on Linux:
+The vector benchmark compares expression templates with fused and two-pass loops. Matrix benchmarks compare standard, tiled, Strassen, and row-parallel multiplication. The numerical benchmark covers QR, Cholesky, symmetric eigen decomposition, SVD, condition number, sparse matrix/vector multiplication, and conjugate gradient. The signal benchmark covers 1D/2D FFT, real FFT, and FFT-based convolution. The ODE benchmark measures adaptive RK45 and Rosenbrock23 on stiff systems. The optimization benchmark compares BFGS and Levenberg–Marquardt with finite differences, forward-mode AD, and reverse-mode AD. The statistics benchmark measures descriptive statistics and random sampling. To collect hardware counters on Linux:
 
 ```sh
 perf stat -e cycles,instructions,branches,branch-misses,cache-misses \
